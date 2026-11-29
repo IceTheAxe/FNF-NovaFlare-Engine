@@ -93,6 +93,31 @@ import general.shaders.MobileShaderConverter;
 	public var marvelousRating:Bool = true;
 	public var marvelousSprite:Bool = true;
 
+	// FE Features（本地特色开关，原 FEFeaturesGroup）
+	public var showMS:Bool = true;
+	public var hitErrorBarVisible:Bool = false;
+	public var hitBarLines:Int = 5;
+	public var hitBarLineTime:Float = 2.5;
+	public var hitErrorBarOffsetX:Float = 0;
+	public var hitErrorBarOffsetY:Float = 0;
+	public var msInErrorBar:Bool = false;
+	public var pointerType:String = "triangle";
+	public var guideLineAlpha:Float = 0;
+	public var customColor:Bool = true;
+	public var gradientTimeBar:Bool = true;
+	public var luaDebugPrint:Bool = true;
+	public var noteOffsetChangingAllowed:Bool = false;
+	public var startInfoTime:Float = 2;
+	public var totalNoteHits:Bool = true; // JudgementCounter 顶部显示 当前命中/总note
+
+	// 暂停菜单
+	public var pauseType:String = "NF";             // NF = 原版 / FE = Win8 Charm / Psych = 经典
+	public var coolBackdrop:Bool = true;
+	public var pauseSkipFadeIn:Bool = false;        // 跳过开场滑入动画
+	public var pauseSkipFadeOut:Bool = false;       // 跳过关闭滑出动画
+	public var pauseDoubleEnterSkip:Bool = false;   // 关闭动画期间双击 accept 键瞬时关闭
+	public var pauseUnlockInputDuringAnim:Bool = false; // 开场动画期间也允许操作
+
 	// App backend s
 	public var discordRPC:Bool = true;
 	public var checkForUpdates:Bool = true;

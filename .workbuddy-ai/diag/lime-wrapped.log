@@ -1,0 +1,67 @@
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path lime
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path lime
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path flixel
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path openfl
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path hscript
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path flixel-ui
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path flixel-addons
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path crypto
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path hxWebSockets
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path spinehaxe
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path linc_luajit
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path luahscript
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path hscript-iris-improved
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path hscript-improved
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path markdown
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path hxvlc
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path flxanimate
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path tjson
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path json2object
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path polymod
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path thx.semver
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path FlxPartialSound
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path format
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path jsonpatch
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path jsonpath
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path thx.core
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path funkin.vis
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path grig.audio
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path flxsoundfilters
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path haxeui-core
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path haxeui-flixel
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path extension-androidtools
+ - Changing directory: F:\FNF-NovaFlare-Engine/
+ - Running process: haxelib path modcharts
+Error: Could not find haxelib "modcharts", does it need to be installed?

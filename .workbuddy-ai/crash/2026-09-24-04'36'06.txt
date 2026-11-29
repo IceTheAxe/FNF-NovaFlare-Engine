@@ -1,0 +1,71 @@
+kind=uncaught_error
+commit=24582e1
+timestamp=2026-09-24 04:36:06
+message=Null Object Reference
+in_game_report=not-attempted
+
+[haxe_exception_stack]
+Main.setupGame() [line 223]
+Main.init() [line 154]
+
+[haxe_runtime_snapshot]
+#00 Main.hx:223 in Main.setupGame
+#01 Main.hx:154 in Main.init
+
+[haxe_exception_stack_raw]
+
+Called from Main.setupGame (Main.hx line 223)
+Called from Main.init (Main.hx line 154)
+
+[haxe_call_stack]
+
+Called from mobile.backend.CrashHandler.reportUncaughtError (mobile/backend/CrashHandler.hx line 100)
+Called from mobile.backend.CrashHandler.onUncaughtError (mobile/backend/CrashHandler.hx line 74)
+Called from openfl.events.EventDispatcher.__dispatchEvent (openfl/events/EventDispatcher.hx line 465)
+Called from openfl.events.EventDispatcher.dispatchEvent (openfl/events/EventDispatcher.hx line 257)
+Called from openfl.display.Stage.__handleError (openfl/display/Stage.hx line 1703)
+Called from openfl.events.EventDispatcher.__dispatchEvent (openfl/events/EventDispatcher.hx line 471)
+Called from openfl.display.DisplayObject.__dispatchEvent (openfl/display/DisplayObject.hx line 1516)
+Called from openfl.display.DisplayObject.__dispatchWithCapture (openfl/display/DisplayObject.hx line 1577)
+Called from openfl.display.DisplayObjectContainer.addChildAt (openfl/display/DisplayObjectContainer.hx line 288)
+Called from openfl.display.DisplayObjectContainer.addChild (openfl/display/DisplayObjectContainer.hx line 168)
+Called from Main.main (Main.hx line 116)
+Called from ApplicationMain.start (ApplicationMain.hx line 171)
+Called from ApplicationMain.create (ApplicationMain.hx line 121)
+Called from lime.app._Event_Void_Void.dispatch (lime/_internal/macros/EventMacro.hx line 91)
+Called from openfl.display.Preloader.start (openfl/display/Preloader.hx line 61)
+Called from ApplicationMain.create (ApplicationMain.hx line 118)
+Called from lime.app._Event_Void_Void.dispatch (lime/_internal/macros/EventMacro.hx line 91)
+Called from lime.utils.Preloader.start (lime/utils/Preloader.hx line 220)
+Called from lime.utils.Preloader.updateProgress (lime/utils/Preloader.hx line 309)
+Called from lime.utils.Preloader.loadedAssetLibrary (lime/utils/Preloader.hx line 204)
+Called from lime.utils.Preloader.updateProgress (lime/utils/Preloader.hx line 289)
+Called from lime.app.Promise_lime_utils_AssetLibrary.complete (lime/app/Promise.hx line 108)
+Called from lime.app.Future.onComplete (lime/app/Future.hx line 130)
+Called from lime.app.Promise_lime_utils_AssetLibrary.completeWith (lime/app/Promise.hx line 126)
+Called from lime.utils.Assets.loadLibrary (lime/utils/Assets.hx line 492)
+Called from lime.app.Promise.complete (lime/app/Promise.hx line 108)
+Called from lime.app.Future.onComplete (lime/app/Future.hx line 130)
+Called from lime.app.Future.then (lime/app/Future.hx line 277)
+Called from lime.app.Promise.complete (lime/app/Promise.hx line 108)
+Called from lime.net._HTTPRequest_Bytes.load (lime/net/HTTPRequest.hx line 118)
+Called from lime.app.Promise_haxe_io_Bytes.complete (lime/app/Promise.hx line 108)
+Called from lime._internal.backend.native.NativeHTTPRequest.localThreadPool_onComplete (lime/_internal/backend/native/NativeHTTPRequest.hx line 452)
+Called from lime.app._Event_Dynamic_Void.dispatch (lime/_internal/macros/EventMacro.hx line 91)
+Called from lime.system.ThreadPool.__dispatchJobOutput (lime/system/ThreadPool.hx line 499)
+Called from lime.system.ThreadPool.__update (lime/system/ThreadPool.hx line 826)
+Called from lime.app._Event_Float_Void.dispatch (lime/_internal/macros/EventMacro.hx line 91)
+Called from lime._internal.backend.native.NativeApplication.handleApplicationEvent (lime/_internal/backend/native/NativeApplication.hx line 208)
+Called from lime._internal.backend.native.NativeApplication.exec (lime/_internal/backend/native/NativeApplication.hx line 163)
+Called from lime.app.Application.exec (lime/app/Application.hx line 173)
+Called from openfl.display.Application.exec (openfl/display/Application.hx line 138)
+Called from ApplicationMain.create (ApplicationMain.hx line 137)
+Called from ApplicationMain.main (ApplicationMain.hx line 26)
+
+[native_hxcpp_exception_stack]
+[Main::setupGame::Main.hx::223,Main::init::Main.hx::154]
+
+[heap]
+used_bytes=6721512
+committed_bytes=10146024
+application_bytes=725995520

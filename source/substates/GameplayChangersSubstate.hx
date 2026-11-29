@@ -1,539 +1,262 @@
 package substates;
 
-import general.objects.AttachedText;
-import general.objects.CheckboxThingie;
+import win8.Panel;
+import win8.Panel.PanelEntry;
+import win8.PanelOption;
+import win8.OptionType;
 
-class GameplayChangersSubstate extends MusicBeatSubstate
+/**
+ * Gameplay Changers —— Win8 风格设置面板。
+ *
+ * 继承 win8.Panel 的单页设置页，两组：
+ *   - Gameplay Changers：各选项走 win8 包下那套控件（NumButton / StringSelect / BoolButton）
+ *   - Reset：一个 Reset 动作按钮
+ *
+ * 对外接口保持不变：类名、无参构造、getOptionByName()、同模块的 GameplayOption。
+ * 选项值仍然读写 ClientPrefs.data.gameplaySettings，落盘时机也跟旧实现一致
+ * —— 关闭面板时统一 saveSettings()，不做即时落盘。
+ */
+class GameplayChangersSubstate extends Panel
 {
-	private var curOption:GameplayOption = null;
-	private var curSelected:Int = 0;
-	private var optionsArray:Array<Dynamic> = [];
+	var optionsArray:Array<GameplayOption> = [];
 
-	private var grpOptions:FlxTypedGroup<Alphabet>;
-	private var checkboxGroup:FlxTypedGroup<CheckboxThingie>;
-	private var grpTexts:FlxTypedGroup<AttachedText>;
-
-	function getOptions()
+	public function new()
 	{
-		var goption:GameplayOption = new GameplayOption('Scroll Type', 'scrolltype', 'string', 'multiplicative', ["multiplicative", "constant"]);
-		optionsArray.push(goption);
-
-		var option:GameplayOption = new GameplayOption('Scroll Speed', 'scrollspeed', 'float', 1);
-		option.scrollSpeed = 2.0;
-		option.minValue = 0.35;
-		option.changeValue = 0.05;
-		option.decimals = 2;
-		if (goption.getValue() != "constant")
-		{
-			option.displayFormat = '%vX';
-			option.maxValue = 3;
-		}
-		else
-		{
-			option.displayFormat = "%v";
-			option.maxValue = 6;
-		}
-		optionsArray.push(option);
-
-		#if FLX_PITCH
-		var option:GameplayOption = new GameplayOption('Playback Rate', 'songspeed', 'float', 1);
-		option.scrollSpeed = 1;
-		option.minValue = 0.5;
-		option.maxValue = 3.0;
-		option.changeValue = 0.05;
-		option.displayFormat = '%vX';
-		option.decimals = 2;
-		optionsArray.push(option);
-		#end
-
-		var option:GameplayOption = new GameplayOption('Health Gain Multiplier', 'healthgain', 'float', 1);
-		option.scrollSpeed = 2.5;
-		option.minValue = 0;
-		option.maxValue = 5;
-		option.changeValue = 0.1;
-		option.displayFormat = '%vX';
-		optionsArray.push(option);
-
-		var option:GameplayOption = new GameplayOption('Health Loss Multiplier', 'healthloss', 'float', 1);
-		option.scrollSpeed = 2.5;
-		option.minValue = 0.5;
-		option.maxValue = 5;
-		option.changeValue = 0.1;
-		option.displayFormat = '%vX';
-		optionsArray.push(option);
-
-		optionsArray.push(new GameplayOption('Instakill on Miss', 'instakill', 'bool', false));
-		optionsArray.push(new GameplayOption('Practice Mode', 'practice', 'bool', false));
-		optionsArray.push(new GameplayOption('Botplay', 'botplay', 'bool', false));
+		super();
 	}
 
-	public function getOptionByName(name:String)
+	// =========================================================
+	// 分组声明
+	// =========================================================
+	override public function buildEntries():Array<PanelEntry>
+	{
+		buildOptions();
+
+		var opts:Array<PanelOption> = [];
+		for (o in optionsArray) opts.push(o);
+
+		var resetOpt:PanelOption = new PanelOption(Language.getPhrase('gc_reset_title', 'Reset Gameplay Changers'),
+			'reset', ACTION, null,
+			Language.getPhrase('gc_reset_title_desc', 'Restore every gameplay changer to its default value'));
+		resetOpt.actionLabel = Language.getPhrase('win8_reset', 'Reset');
+		resetOpt.action = resetAll;
+
+		return [
+			{
+				id: 'gameplay',
+				title: Language.getPhrase('gc_title', 'Gameplay Changers'),
+				description: Language.getPhrase('gc_desc', 'Scroll speed, health multipliers, instakill, botplay and more'),
+				options: opts
+			},
+			{
+				id: 'reset',
+				title: Language.getPhrase('gc_reset_section', 'Reset'),
+				description: Language.getPhrase('gc_reset_desc', 'Put every gameplay changer back to its default value'),
+				options: [resetOpt]
+			}
+		];
+	}
+
+	// =========================================================
+	// 单页模式的总标题
+	// =========================================================
+	override public function getPageTitle():String
+		return Language.getPhrase('gc_title', 'Gameplay Changers');
+
+	override public function getPageDescription():String
+		return Language.getPhrase('gc_desc', 'Scroll speed, health multipliers, instakill, botplay and more');
+
+	// =========================================================
+	// 选项表（与旧实现一致）
+	// =========================================================
+	function buildOptions():Void
+	{
+		optionsArray = [];
+
+		var scrollType:GameplayOption = new GameplayOption(Language.getPhrase('gc_scrolltype', 'Scroll Type'), 'scrolltype',
+			STRING, 'multiplicative', ["multiplicative", "constant"],
+			Language.getPhrase('gc_scrolltype_desc', 'How the scroll speed is interpreted'));
+		// 下拉里的两个取值也走翻译键（gc_scrolltype_multiplicative / _constant）
+		scrollType.getOptionText = function(value:Dynamic):String {
+			var raw:String = (value == null) ? '' : Std.string(value);
+			return Language.getPhrase('gc_scrolltype_$raw', raw);
+		};
+		scrollType.onChange = function() {
+			applyScrollType();
+			// 取值上限 / 显示格式变了，控件要按新配置重建
+			requestPanelRebuild();
+		};
+		optionsArray.push(scrollType);
+
+		var speed:GameplayOption = new GameplayOption(Language.getPhrase('gc_scrollspeed', 'Scroll Speed'), 'scrollspeed',
+			FLOAT, 1, null, Language.getPhrase('gc_scrollspeed_desc', 'How fast the notes scroll'));
+		speed.minValue = 0.35;
+		speed.changeValue = 0.05;
+		speed.decimals = 2;
+		optionsArray.push(speed);
+
+		#if FLX_PITCH
+		var rate:GameplayOption = new GameplayOption(Language.getPhrase('gc_rate', 'Playback Rate'), 'songspeed',
+			FLOAT, 1, null, Language.getPhrase('gc_rate_desc', 'Speed multiplier of the whole song'));
+		rate.minValue = 0.5;
+		rate.maxValue = 3.0;
+		rate.changeValue = 0.01;
+		rate.displayFormat = '%vX';
+		rate.decimals = 2;
+		optionsArray.push(rate);
+		#end
+
+		var healthGain:GameplayOption = new GameplayOption(Language.getPhrase('gc_healthgain', 'Health Gain Multiplier'),
+			'healthgain', FLOAT, 1, null,
+			Language.getPhrase('gc_healthgain_desc', 'How much health you gain when hitting a note'));
+		healthGain.minValue = 0;
+		healthGain.maxValue = 5;
+		healthGain.changeValue = 0.1;
+		healthGain.displayFormat = '%vX';
+		optionsArray.push(healthGain);
+
+		var healthLoss:GameplayOption = new GameplayOption(Language.getPhrase('gc_healthloss', 'Health Loss Multiplier'),
+			'healthloss', FLOAT, 1, null,
+			Language.getPhrase('gc_healthloss_desc', 'How much health you lose when missing a note'));
+		healthLoss.minValue = 0.5;
+		healthLoss.maxValue = 5;
+		healthLoss.changeValue = 0.1;
+		healthLoss.displayFormat = '%vX';
+		optionsArray.push(healthLoss);
+
+		optionsArray.push(new GameplayOption(Language.getPhrase('gc_instakill', 'Instakill on Miss'), 'instakill',
+			BOOL, false, null, Language.getPhrase('gc_instakill_desc', 'Missing a single note kills you')));
+		optionsArray.push(new GameplayOption(Language.getPhrase('gc_practice', 'Practice Mode'), 'practice',
+			BOOL, false, null, Language.getPhrase('gc_practice_desc', 'Practice mode: no death, you can retry sections')));
+		optionsArray.push(new GameplayOption(Language.getPhrase('gc_botplay', 'Botplay'), 'botplay',
+			BOOL, false, null, Language.getPhrase('gc_botplay_desc', 'Let the engine play the chart for you')));
+
+		// Scroll Type 会影响 Scroll Speed 的取值范围 / 显示格式
+		applyScrollType();
+	}
+
+	/**
+	 * 按名字找选项。
+	 *
+	 * ⚠️ 先按 **variable（存档键）** 匹配，再按显示名兜底 —— 显示名是走 Language 翻译的，
+	 * 中文环境下 "Scroll Speed" 这种英文名根本匹配不上，FE 当年就踩过这个坑
+	 * （applyScrollType 全靠它找 Scroll Type / Scroll Speed，找不到会把流速上限
+	 * 锁死在 3 且永远带 X 后缀）。内部调用一律传 variable。
+	 */
+	public function getOptionByName(name:String):GameplayOption
 	{
 		for (i in optionsArray)
 		{
 			var opt:GameplayOption = i;
-			if (opt.name == name)
+			if (opt.variable == name || opt.name == name)
 				return opt;
 		}
 		return null;
 	}
 
-	public function new()
+	/**
+	 * 按 Scroll Type 调整 Scroll Speed：
+	 * constant（cmod）最大 6，multiplicative（amod）最大 3 且带 X 后缀。
+	 */
+	function applyScrollType():Void
 	{
-		super();
+		var st:GameplayOption = getOptionByName('scrolltype');
+		var sp:GameplayOption = getOptionByName('scrollspeed');
+		if (sp == null) return;
 
-		var bg:FlxSprite = new FlxSprite().makeGraphic(FlxG.width, FlxG.height, FlxColor.BLACK);
-		bg.alpha = 0.6;
-		add(bg);
+		var constant:Bool = (st != null && st.getValue() == 'constant');
 
-		// avoids lagspikes while scrolling through menus!
-		grpOptions = new FlxTypedGroup<Alphabet>();
-		add(grpOptions);
+		sp.displayFormat = constant ? '%v' : '%vX';
+		sp.maxValue = constant ? 6 : 3;
+		sp.valueFormatter = makeFormatter(sp);
 
-		grpTexts = new FlxTypedGroup<AttachedText>();
-		add(grpTexts);
+		if (!constant && cast(sp.getValue(), Float) > 3)
+			sp.setValue(3);
+	}
 
-		checkboxGroup = new FlxTypedGroup<CheckboxThingie>();
-		add(checkboxGroup);
-
-		getOptions();
-
-		for (i in 0...optionsArray.length)
+	/** 用 displayFormat 生成数值文本（NumButton 支持 valueFormatter） */
+	function makeFormatter(opt:PanelOption):Float->String
+	{
+		return function(v:Float):String
 		{
-			var optionText:Alphabet = new Alphabet(200, 360, optionsArray[i].name, true);
-			optionText.isMenuItem = true;
-			optionText.setScale(0.8);
-			optionText.targetY = i;
-			grpOptions.add(optionText);
+			var decimals:Int = opt.decimals;
+			var s:String;
 
-			if (optionsArray[i].type == 'bool')
+			if (decimals <= 0)
 			{
-				optionText.x += 90;
-				optionText.startPosition.x += 90;
-				optionText.snapToPosition();
-				var checkbox:CheckboxThingie = new CheckboxThingie(optionText.x - 105, optionText.y, optionsArray[i].getValue() == true);
-				checkbox.sprTracker = optionText;
-				checkbox.offsetX -= 20;
-				checkbox.offsetY = -52;
-				checkbox.ID = i;
-				checkboxGroup.add(checkbox);
+				s = Std.string(Std.int(v));
 			}
 			else
 			{
-				optionText.snapToPosition();
-				var valueText:AttachedText = new AttachedText(Std.string(optionsArray[i].getValue()), optionText.width + 40, 0, true, 0.8);
-				valueText.sprTracker = optionText;
-				valueText.copyAlpha = true;
-				valueText.ID = i;
-				grpTexts.add(valueText);
-				optionsArray[i].setChild(valueText);
+				s = Std.string(FlxMath.roundDecimal(v, decimals));
+				if (s.indexOf('.') < 0) s += '.';
+				var parts:Array<String> = s.split('.');
+				while (parts[1].length < decimals) parts[1] += '0';
+				s = parts[0] + '.' + parts[1].substr(0, decimals);
 			}
-			updateTextFrom(optionsArray[i]);
-		}
 
-		addVirtualPad(LEFT_FULL, A_B_C);
-		addVirtualPadCamera(false);
-
-		virtualPad.y -= FlxG.height * 0.1;
-
-		changeSelection();
-		reloadCheckboxes();
-
-		cameras = [FlxG.cameras.list[FlxG.cameras.list.length - 1]];
+			return opt.displayFormat.replace('%v', s);
+		};
 	}
 
-	var nextAccept:Int = 5;
-	var holdTime:Float = 0;
-	var holdValue:Float = 0;
-
-	override function update(elapsed:Float)
+	/** 把全部 gameplay changer 恢复默认值 */
+	function resetAll():Void
 	{
-		if (controls.UI_UP_P)
+		for (opt in optionsArray)
 		{
-			changeSelection(-1);
-		}
-		if (controls.UI_DOWN_P)
-		{
-			changeSelection(1);
-		}
-
-		if (controls.BACK)
-		{
-			ClientPrefs.saveSettings();
-			close();
-			FlxG.sound.play(Paths.sound('cancelMenu'));
-		}
-
-		if (nextAccept <= 0)
-		{
-			var usesCheckbox = true;
-			if (curOption.type != 'bool')
+			opt.setValue(opt.defaultValue);
+			if (opt.type == STRING && opt.options != null)
 			{
-				usesCheckbox = false;
+				var idx:Int = opt.options.indexOf(Std.string(opt.getValue()));
+				opt.curOption = idx < 0 ? 0 : idx;
 			}
-
-			if (usesCheckbox)
-			{
-				if (controls.ACCEPT)
-				{
-					FlxG.sound.play(Paths.sound('scrollMenu'));
-					curOption.setValue((curOption.getValue() == true) ? false : true);
-					curOption.change();
-					reloadCheckboxes();
-				}
-			}
-			else
-			{
-				if (controls.UI_LEFT || controls.UI_RIGHT)
-				{
-					var pressed = (controls.UI_LEFT_P || controls.UI_RIGHT_P);
-					if (holdTime > 0.5 || pressed)
-					{
-						if (pressed)
-						{
-							var add:Dynamic = null;
-							if (curOption.type != 'string')
-							{
-								add = controls.UI_LEFT ? -curOption.changeValue : curOption.changeValue;
-							}
-
-							switch (curOption.type)
-							{
-								case 'int' | 'float' | 'percent':
-									holdValue = curOption.getValue() + add;
-									if (holdValue < curOption.minValue)
-										holdValue = curOption.minValue;
-									else if (holdValue > curOption.maxValue)
-										holdValue = curOption.maxValue;
-
-									switch (curOption.type)
-									{
-										case 'int':
-											holdValue = Math.round(holdValue);
-											curOption.setValue(holdValue);
-
-										case 'float' | 'percent':
-											holdValue = FlxMath.roundDecimal(holdValue, curOption.decimals);
-											curOption.setValue(holdValue);
-									}
-
-								case 'string':
-									var num:Int = curOption.curOption; // lol
-									if (controls.UI_LEFT_P)
-										--num;
-									else
-										num++;
-
-									if (num < 0)
-									{
-										num = curOption.options.length - 1;
-									}
-									else if (num >= curOption.options.length)
-									{
-										num = 0;
-									}
-
-									curOption.curOption = num;
-									curOption.setValue(curOption.options[num]); // lol
-
-									if (curOption.name == "Scroll Type")
-									{
-										var oOption:GameplayOption = getOptionByName("Scroll Speed");
-										if (oOption != null)
-										{
-											if (curOption.getValue() == "constant")
-											{
-												oOption.displayFormat = "%v";
-												oOption.maxValue = 6;
-											}
-											else
-											{
-												oOption.displayFormat = "%vX";
-												oOption.maxValue = 3;
-												if (oOption.getValue() > 3)
-													oOption.setValue(3);
-											}
-											updateTextFrom(oOption);
-										}
-									}
-									// trace(curOption.options[num]);
-							}
-							updateTextFrom(curOption);
-							curOption.change();
-							FlxG.sound.play(Paths.sound('scrollMenu'));
-						}
-						else if (curOption.type != 'string')
-						{
-							holdValue = Math.max(curOption.minValue,
-								Math.min(curOption.maxValue, holdValue + curOption.scrollSpeed * elapsed * (controls.UI_LEFT ? -1 : 1)));
-
-							switch (curOption.type)
-							{
-								case 'int':
-									curOption.setValue(Math.round(holdValue));
-
-								case 'float' | 'percent':
-									var blah:Float = Math.max(curOption.minValue,
-										Math.min(curOption.maxValue, holdValue + curOption.changeValue - (holdValue % curOption.changeValue)));
-									curOption.setValue(FlxMath.roundDecimal(blah, curOption.decimals));
-							}
-							updateTextFrom(curOption);
-							curOption.change();
-						}
-					}
-
-					if (curOption.type != 'string')
-					{
-						holdTime += elapsed;
-					}
-				}
-				else if (controls.UI_LEFT_R || controls.UI_RIGHT_R)
-				{
-					clearHold();
-				}
-			}
-
-			if (controls.RESET || virtualPad.buttonC.justPressed)
-			{
-				for (i in 0...optionsArray.length)
-				{
-					var leOption:GameplayOption = optionsArray[i];
-					leOption.setValue(leOption.defaultValue);
-					if (leOption.type != 'bool')
-					{
-						if (leOption.type == 'string')
-						{
-							leOption.curOption = leOption.options.indexOf(leOption.getValue());
-						}
-						updateTextFrom(leOption);
-					}
-
-					if (leOption.name == 'Scroll Speed')
-					{
-						leOption.displayFormat = "%vX";
-						leOption.maxValue = 3;
-						if (leOption.getValue() > 3)
-						{
-							leOption.setValue(3);
-						}
-						updateTextFrom(leOption);
-					}
-					leOption.change();
-				}
-				FlxG.sound.play(Paths.sound('cancelMenu'));
-				reloadCheckboxes();
-			}
+			opt.change();
 		}
 
-		if (nextAccept > 0)
-		{
-			nextAccept -= 1;
-		}
-		if (virtualPad == null)
-		{ // sometimes it dosent add the vpad, hopefully this fixes it
-			addVirtualPad(LEFT_FULL, A_B_C);
-			addVirtualPadCamera(false);
-		}
-		super.update(elapsed);
+		applyScrollType();
+		ClientPrefs.saveSettings();
+
+		// 值变了，控件要按新值重建（顺便刷掉正在显示的下拉）。
+		// 注意这里走的是"延后一帧"的请求 —— resetAll 是控件回调里调的，
+		// 直接重建会把正在跑 update 的那个控件当场销毁。
+		requestPanelRebuild();
 	}
 
-	function updateTextFrom(option:GameplayOption)
+	override public function closePanel():Void
 	{
-		var text:String = option.displayFormat;
-		var val:Dynamic = option.getValue();
-		if (option.type == 'percent')
-			val *= 100;
-		var def:Dynamic = option.defaultValue;
-		option.text = text.replace('%v', val).replace('%d', def);
-	}
-
-	function clearHold()
-	{
-		if (holdTime > 0.5)
-		{
-			FlxG.sound.play(Paths.sound('scrollMenu'));
-		}
-		holdTime = 0;
-	}
-
-	function changeSelection(change:Int = 0)
-	{
-		curSelected += change;
-		if (curSelected < 0)
-			curSelected = optionsArray.length - 1;
-		if (curSelected >= optionsArray.length)
-			curSelected = 0;
-
-		var bullShit:Int = 0;
-
-		for (item in grpOptions.members)
-		{
-			item.targetY = bullShit - curSelected;
-			bullShit++;
-
-			item.alpha = 0.6;
-			if (item.targetY == 0)
-			{
-				item.alpha = 1;
-			}
-		}
-		for (text in grpTexts)
-		{
-			text.alpha = 0.6;
-			if (text.ID == curSelected)
-			{
-				text.alpha = 1;
-			}
-		}
-		curOption = optionsArray[curSelected]; // shorter lol
-		FlxG.sound.play(Paths.sound('scrollMenu'));
-	}
-
-	function reloadCheckboxes()
-	{
-		for (checkbox in checkboxGroup)
-		{
-			checkbox.daValue = (optionsArray[checkbox.ID].getValue() == true);
-		}
+		ClientPrefs.saveSettings();
+		super.closePanel();
 	}
 }
 
-class GameplayOption
+/**
+ * 写进 ClientPrefs.data.gameplaySettings 的选项（不是普通存档字段）。
+ * 继承 win8.PanelOption，这样就能直接喂给 win8 包下那套控件。
+ */
+class GameplayOption extends PanelOption
 {
-	private var child:Alphabet;
-
-	public var text(get, set):String;
-	public var onChange:Void->Void = null; // Pressed enter (on Bool type options) or pressed/held left/right (on other types)
-
-	public var type(get, default):String = 'bool'; // bool, int (or integer), float (or fl), percent, string (or str)
-
-	// Bool will use checkboxes
-	// Everything else will use a text
-	public var showBoyfriend:Bool = false;
-	public var scrollSpeed:Float = 50; // Only works on int/float, defines how fast it scrolls per second while holding left/right
-
-	private var variable:String = null; // Variable from ClientPrefs.hx's gameplaySettings
-
-	public var defaultValue:Dynamic = null;
-
-	public var curOption:Int = 0; // Don't change this
-	public var options:Array<String> = null; // Only used in string type
-	public var changeValue:Dynamic = 1; // Only used in int/float/percent type, how much is changed when you PRESS
-	public var minValue:Dynamic = null; // Only used in int/float/percent type
-	public var maxValue:Dynamic = null; // Only used in int/float/percent type
-	public var decimals:Int = 1; // Only used in float/percent type
-
-	public var displayFormat:String = '%v'; // How String/Float/Percent/Int values are shown, %v = Current value, %d = Default value
-	public var name:String = 'Unknown';
-
-	public function new(name:String, variable:String, type:String = 'bool', defaultValue:Dynamic = 'null variable value', ?options:Array<String> = null)
+	public function new(name:String, variable:String, type:OptionType, defaultValue:Dynamic,
+		?options:Array<String> = null, ?description:String = null)
 	{
-		this.name = name;
-		this.variable = variable;
-		this.type = type;
+		super(name, variable, type, options, description);
+
 		this.defaultValue = defaultValue;
-		this.options = options;
 
-		if (defaultValue == 'null variable value')
+		// 存档里还没有这个键时补一个默认值，否则控件会读到 null
+		if (getValue() == null) setValue(defaultValue);
+
+		if (type == STRING && options != null)
 		{
-			switch (type)
-			{
-				case 'bool':
-					defaultValue = false;
-				case 'int' | 'float':
-					defaultValue = 0;
-				case 'percent':
-					defaultValue = 1;
-				case 'string':
-					defaultValue = '';
-					if (options.length > 0)
-					{
-						defaultValue = options[0];
-					}
-			}
-		}
-
-		if (getValue() == null)
-		{
-			setValue(defaultValue);
-		}
-
-		switch (type)
-		{
-			case 'string':
-				var num:Int = options.indexOf(getValue());
-				if (num > -1)
-				{
-					curOption = num;
-				}
-
-			case 'percent':
-				displayFormat = '%v%';
-				changeValue = 0.01;
-				minValue = 0;
-				maxValue = 1;
-				scrollSpeed = 0.5;
-				decimals = 2;
+			var num:Int = options.indexOf(Std.string(getValue()));
+			if (num > -1) curOption = num;
 		}
 	}
 
-	public function change()
-	{
-		// nothing lol
-		if (onChange != null)
-		{
-			onChange();
-		}
-	}
-
-	public function getValue():Dynamic
-	{
+	override public function getValue():Dynamic
 		return ClientPrefs.data.gameplaySettings.get(variable);
-	}
 
-	public function setValue(value:Dynamic)
+	override public function setValue(value:Dynamic):Void
 	{
 		ClientPrefs.data.gameplaySettings.set(variable, value);
-	}
-
-	public function setChild(child:Alphabet)
-	{
-		this.child = child;
-	}
-
-	private function get_text()
-	{
-		if (child != null)
-		{
-			return child.text;
-		}
-		return null;
-	}
-
-	private function set_text(newValue:String = '')
-	{
-		if (child != null)
-		{
-			child.text = newValue;
-		}
-		return null;
-	}
-
-	private function get_type()
-	{
-		var newValue:String = 'bool';
-		switch (type.toLowerCase().trim())
-		{
-			case 'int' | 'float' | 'percent' | 'string':
-				newValue = type;
-			case 'integer':
-				newValue = 'int';
-			case 'str':
-				newValue = 'string';
-			case 'fl':
-				newValue = 'float';
-		}
-		type = newValue;
-		return type;
 	}
 }

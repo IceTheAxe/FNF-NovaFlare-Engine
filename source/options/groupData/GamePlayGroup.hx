@@ -88,7 +88,7 @@ class GamePlayGroup extends OptionCata
         var option:Option = new Option(this, 'Gameplaybackend', TEXT);
 		addOption(option);
 
-        var option:Option = new Option(this, 'fixLNL', INT, [0, 4]);
+        var option:Option = new Option(this, 'fixLNL', INT, [0, 10, 'Length']);
         addOption(option);
 
         var group:Array<String> = ['Score', 'Accuracy', 'Misses', 'highestCombo'];

@@ -4,3 +4,7 @@ ResetConfirm => Sure?
 back => Back
 tapToSearch => Search settings
 Target => Target
+win8_open => Open
+win8_reset => Reset
+win8_confirm => Confirm?
+controls_rebinding_wait => Press a key...

@@ -1,12 +1,24 @@
 package general.backend.mouse;
 
 import flixel.FlxBasic;
+import win8.Input;
 
 class MouseMove extends FlxBasic
 {
     public var allowUpdate:Bool = true;
     public var enableMouseWheel:Bool = true;
-    
+
+    /**
+     * 命中判定 / 拖拽基准用的鼠标坐标空间。
+     * false（默认）= `FlxG.mouse.x/y`，即相对 `FlxG.camera` 的世界坐标（会被相机滚动推着走）；
+     * true = 走 `win8.Input` 的指针位置，也就是宿主 bind 声明的"界面实际绘制所在的相机"
+     * 的视图空间。win8.Panel 这类画在独立相机上的界面要打开它。
+     */
+    public var useViewSpace:Bool = false;
+
+    inline function mouseX():Float return useViewSpace ? Input.mouseX() : FlxG.mouse.x;
+    inline function mouseY():Float return useViewSpace ? Input.mouseY() : FlxG.mouse.y;
+
     public var follow:Dynamic; //数据跟谁
     public var followData:String; //数据变量的名称
 
@@ -37,8 +49,8 @@ class MouseMove extends FlxBasic
     public var state:String = 'stop';
     
     // 物理参数
-    private var dragSensitivity:Float = 1.0;   // 拖动灵敏度
-    private var deceleration:Float = 0.9;      // 减速系数 (0.9 - 0.99 效果较好)
+    public var dragSensitivity:Float = 1.0;   // 拖动灵敏度
+    public var deceleration:Float = 0.9;      // 减速系数 (0.9 - 0.99 效果较好)
     private var minVelocity:Float = 0.001;       // 最小速度阈值
     private var springStrength:Float = 25.0;
     private var releaseBoost:Float = 1.1;
@@ -83,9 +95,12 @@ class MouseMove extends FlxBasic
 
         var mouse = FlxG.mouse;
 
+        var mx:Float = mouseX();
+        var my:Float = mouseY();
+
         var checkInput:Bool = true;
 
-        var inBounds:Bool = mouse.x > mouseLimit[0][0] && mouse.x < mouseLimit[0][1] && mouse.y > mouseLimit[1][0] && mouse.y < mouseLimit[1][1];
+        var inBounds:Bool = mx > mouseLimit[0][0] && mx < mouseLimit[0][1] && my > mouseLimit[1][0] && my < mouseLimit[1][1];
         if (!inBounds && !isDragging) {
             _dragPending = false;
             checkInput = false;
@@ -96,16 +111,16 @@ class MouseMove extends FlxBasic
             if (mouse.justPressed) {
                 _dragPending = true;
                 _dragPendingTick = FlxG.game.ticks;
-                _dragPendingY = mouse.y;
-                lastMouseY = mouse.y;
+                _dragPendingY = my;
+                lastMouseY = my;
             }
 
             if (_dragPending && mouse.pressed) {
                 var heldMs = FlxG.game.ticks - _dragPendingTick;
-                var moved = Math.abs(mouse.y - _dragPendingY);
+                var moved = Math.abs(my - _dragPendingY);
                 if (heldMs >= dragStartDelayMs || moved >= dragStartDistance) {
                     _dragPending = false;
-                    startDrag(mouse.y);
+                    startDrag(my);
                     cancelMoveTo();
                 }
             }
@@ -121,11 +136,11 @@ class MouseMove extends FlxBasic
             // 拖动中更新位置
             if (isDragging && mouse.pressed)
             {
-                updateDrag(mouse.y);
+                updateDrag(my);
             }
 
         } else {
-            lastMouseY = mouse.y;
+            lastMouseY = my;
             _dragPending = false;
         }
 

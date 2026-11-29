@@ -1,0 +1,25 @@
+kind=uncaught_error
+commit=a16bf46
+timestamp=2026-09-22 12:13:22
+message=Null Object Reference
+in_game_report=not-attempted
+
+[haxe_exception_stack]
+
+
+[haxe_runtime_snapshot]
+
+
+[haxe_exception_stack_raw]
+
+
+[haxe_call_stack]
+
+
+[native_hxcpp_exception_stack]
+[]
+
+[heap]
+used_bytes=6629232
+committed_bytes=10105328
+application_bytes=656801792

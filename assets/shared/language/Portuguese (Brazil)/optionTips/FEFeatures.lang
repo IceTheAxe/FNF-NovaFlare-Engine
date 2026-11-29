@@ -1,0 +1,22 @@
+FEFeatures => Personalize recursos exclusivos e configurações visuais do FE.
+pauseType => Escolha qual estilo de menu de pausa usar durante o jogo.
+coolBackdrop => Ative um fundo animado dinâmico para o menu de pausa.
+showMS => Exiba o atraso de quadros em tempo real (milissegundos) na tela.
+gradientTimeBar => Aplique um efeito de cor gradiente suave à barra de progresso do tempo.
+customColor => Use cores personalizadas para elementos da UI em vez das cores padrão do tema.
+luaDebugPrint => Exiba na tela a saída de depuração impressa por scripts Lua.
+hitErrorBarVisible => Exiba uma barra visual mostrando os erros de temporização dos seus hits.
+hitBarLines => Número de linhas indicadoras mostradas na barra de erro de hit.
+hitBarLineTime => Duração em segundos para cada linha permanecer visível na barra de hit.
+hitErrorBarOffsetX => Ajuste a posição horizontal da barra de erro de hit.
+hitErrorBarOffsetY => Ajuste a posição vertical da barra de erro de hit.
+msInErrorBar => Mostre o erro de temporização atual em milissegundos direto na barra de erro de hit.
+pointerType => Escolha o formato do ponteiro na barra de erro de hit.
+guideLineAlpha => Controle a opacidade (transparência) das linhas guia.
+noteOffsetChangingAllowed => Aplique o offset de nota gravado no replay ao reproduzi-lo.
+peChartEditor => Use o editor de chart do Psych Engine 1.0.4 em vez do editor clássico do NovaFlare.pauseSkipFadeIn => O menu de pausa aparece instantaneamente, sem deslizar para dentro.
+pauseSkipFadeOut => Fechar o menu de pausa termina instantaneamente, sem animação de saída.
+pauseDoubleEnterSkip => Pressionar confirmar novamente enquanto o menu fecha pula a animação de saída.
+pauseUnlockInputDuringAnim => Permite interagir com o menu de pausa antes da animação de entrada terminar.
+relaxIdleMinutes => Entra automaticamente no player Relax após ficar ocioso por este número de minutos. 0 = desligado.
+startInfoTime => Por quantos segundos o aviso de informações aparece ao começar a música. 0 = desativado.

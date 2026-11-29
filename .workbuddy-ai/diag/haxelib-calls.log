@@ -1,0 +1,593 @@
+=== haxelib run lime display android -haxelib-debug
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = <unset>
+    HAXELIB_RUN_NAME = <unset>
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    -> passthrough
+=== haxelib path lime
+    cwd = F:\FNF-NovaFlare-Engine\.haxelib\lime\git/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 285, stderrLen = 0
+    STDOUT >>>
+-L F:/FNF-NovaFlare-Engine/.haxelib/lime/git/ndll/
+--macro lime._internal.macros.DefineMacro.run()
+--macro haxe.macro.Compiler.addMetadata("@:autoBuild(lime._internal.macros.AssetsMacro.embedBytes())", "haxe.io.Bytes")
+F:/FNF-NovaFlare-Engine/.haxelib/lime/git/src/
+-D lime=8.3.0
+
+    <<< STDOUT
+=== haxelib path lime
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 285, stderrLen = 0
+    STDOUT >>>
+-L F:/FNF-NovaFlare-Engine/.haxelib/lime/git/ndll/
+--macro lime._internal.macros.DefineMacro.run()
+--macro haxe.macro.Compiler.addMetadata("@:autoBuild(lime._internal.macros.AssetsMacro.embedBytes())", "haxe.io.Bytes")
+F:/FNF-NovaFlare-Engine/.haxelib/lime/git/src/
+-D lime=8.3.0
+
+    <<< STDOUT
+=== haxelib path lime
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 285, stderrLen = 0
+    STDOUT >>>
+-L F:/FNF-NovaFlare-Engine/.haxelib/lime/git/ndll/
+--macro lime._internal.macros.DefineMacro.run()
+--macro haxe.macro.Compiler.addMetadata("@:autoBuild(lime._internal.macros.AssetsMacro.embedBytes())", "haxe.io.Bytes")
+F:/FNF-NovaFlare-Engine/.haxelib/lime/git/src/
+-D lime=8.3.0
+
+    <<< STDOUT
+=== haxelib path lime
+    cwd = F:\FNF-NovaFlare-Engine\.haxelib\lime\git/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 285, stderrLen = 0
+    STDOUT >>>
+-L F:/FNF-NovaFlare-Engine/.haxelib/lime/git/ndll/
+--macro lime._internal.macros.DefineMacro.run()
+--macro haxe.macro.Compiler.addMetadata("@:autoBuild(lime._internal.macros.AssetsMacro.embedBytes())", "haxe.io.Bytes")
+F:/FNF-NovaFlare-Engine/.haxelib/lime/git/src/
+-D lime=8.3.0
+
+    <<< STDOUT
+=== haxelib path flixel
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 474, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/flixel/git/
+-D flixel=5.9.0
+-L F:/FNF-NovaFlare-Engine/.haxelib/lime/git/ndll/
+--macro lime._internal.macros.DefineMacro.run()
+--macro haxe.macro.Compiler.addMetadata("@:autoBuild(lime._internal.macros.AssetsMacro.embedBytes())", "haxe.io.Bytes")
+F:/FNF-NovaFlare-Engine/.haxelib/lime/git/src/
+-D lime=8.3.0
+--macro openfl.utils._internal.ExtraParamsMacro.include()
+F:/FNF-NovaFlare-Engine/.haxelib/openfl/git/src/
+-D openfl=9.5.0
+
+    <<< STDOUT
+=== haxelib path openfl
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 126, stderrLen = 0
+    STDOUT >>>
+--macro openfl.utils._internal.ExtraParamsMacro.include()
+F:/FNF-NovaFlare-Engine/.haxelib/openfl/git/src/
+-D openfl=9.5.0
+
+    <<< STDOUT
+=== haxelib path hscript
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 1, stdoutLen = 0, stderrLen = 41
+    STDOUT >>>
+
+    <<< STDOUT
+    STDERR >>>
+Error: Library hscript is not installed
+
+    <<< STDERR
+=== haxelib path flixel-ui
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 69, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/flixel-ui/git/
+-D flixel-ui=2.6.4
+
+    <<< STDOUT
+=== haxelib path flixel-addons
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 551, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/flixel-addons/git/
+-D flixel-addons=3.3.2
+F:/FNF-NovaFlare-Engine/.haxelib/flixel/git/
+-D flixel=5.9.0
+-L F:/FNF-NovaFlare-Engine/.haxelib/lime/git/ndll/
+--macro lime._internal.macros.DefineMacro.run()
+--macro haxe.macro.Compiler.addMetadata("@:autoBuild(lime._internal.macros.AssetsMacro.embedBytes())", "haxe.io.Bytes")
+F:/FNF-NovaFlare-Engine/.haxelib/lime/git/src/
+-D lime=8.3.0
+--macro openfl.utils._internal.ExtraParamsMacro.include()
+F:/FNF-NovaFlare-Engine/.haxelib/openfl/git/src/
+-D openfl=9.5.0
+
+    <<< STDOUT
+=== haxelib path crypto
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 69, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/crypto/1,0,4/src/
+-D crypto=1.0.4
+
+    <<< STDOUT
+=== haxelib path hxWebSockets
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 75, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/hxwebsockets/git/
+-D hxWebSockets=1.4.0
+
+    <<< STDOUT
+=== haxelib path spinehaxe
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 69, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/spinehaxe/git/
+-D spinehaxe=3.5.0
+
+    <<< STDOUT
+=== haxelib path linc_luajit
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 141, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/linc_luajit/git/source/
+-D linc_luajit=1.0.3
+F:/FNF-NovaFlare-Engine/.haxelib/hxcpp/git/
+-D hxcpp=4.3.0
+
+    <<< STDOUT
+=== haxelib path luahscript
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 75, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/luahscript/git/src/
+-D luahscript=0.0.5
+
+    <<< STDOUT
+=== haxelib path hscript-iris-improved
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 153, stderrLen = 0
+    STDOUT >>>
+--macro crowplexus.iris.macro.StarClassesMacro.build()
+F:/FNF-NovaFlare-Engine/.haxelib/hscript-iris-improved/git/src/
+-D hscript-iris-improved=0.0.1
+
+    <<< STDOUT
+=== haxelib path hscript-improved
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 207, stderrLen = 0
+    STDOUT >>>
+--macro keep('IntIterator')
+--macro hscript.macros.AbstractHandler.init()
+--macro hscript.macros.ClassExtendMacro.init()
+F:/FNF-NovaFlare-Engine/.haxelib/hscript-improved/git/
+-D hscript-improved=2.4.0
+
+    <<< STDOUT
+=== haxelib path markdown
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 73, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/markdown/1,1,3/src/
+-D markdown=1.1.3
+
+    <<< STDOUT
+=== haxelib path hxvlc
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 613, stderrLen = 0
+    STDOUT >>>
+--macro nullSafety('hxvlc')
+--macro hxvlc.util.macros.CheckMacro.run()
+F:/FNF-NovaFlare-Engine/.haxelib/hxvlc/git/source/
+-D hxvlc=2.2.4
+F:/FNF-NovaFlare-Engine/.haxelib/hxcpp/git/
+-D hxcpp=4.3.0
+-L F:/FNF-NovaFlare-Engine/.haxelib/lime/git/ndll/
+--macro lime._internal.macros.DefineMacro.run()
+--macro haxe.macro.Compiler.addMetadata("@:autoBuild(lime._internal.macros.AssetsMacro.embedBytes())", "haxe.io.Bytes")
+F:/FNF-NovaFlare-Engine/.haxelib/lime/git/src/
+-D lime=8.3.0
+--macro openfl.utils._internal.ExtraParamsMacro.include()
+F:/FNF-NovaFlare-Engine/.haxelib/openfl/git/src/
+-D openfl=9.5.0
+
+    <<< STDOUT
+=== haxelib path flxanimate
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 71, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/flxanimate/git/
+-D flxanimate=4.0.0
+
+    <<< STDOUT
+=== haxelib path tjson
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 63, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/tjson/1,4,0/
+-D tjson=1.4.0
+
+    <<< STDOUT
+=== haxelib path json2object
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 153, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/json2object/git/src/
+-D json2object=3.11.0
+F:/FNF-NovaFlare-Engine/.haxelib/hxjsonast/1,1,0/src/
+-D hxjsonast=1.1.0
+
+    <<< STDOUT
+=== haxelib path polymod
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 380, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/polymod/git/
+-D polymod=1.8.0
+F:/FNF-NovaFlare-Engine/.haxelib/jsonpatch/1,1,0/
+-D jsonpatch=1.1.0
+F:/FNF-NovaFlare-Engine/.haxelib/jsonpath/1,1,0/
+-D jsonpath=1.1.0
+-D thx_core
+F:/FNF-NovaFlare-Engine/.haxelib/thx,core/git/src/
+-D thx.core=0.44.0
+-D thx_semver
+F:/FNF-NovaFlare-Engine/.haxelib/thx,semver/git/src/
+-D thx.semver=0.2.2
+
+    <<< STDOUT
+=== haxelib path thx.semver
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 90, stderrLen = 0
+    STDOUT >>>
+-D thx_semver
+F:/FNF-NovaFlare-Engine/.haxelib/thx,semver/git/src/
+-D thx.semver=0.2.2
+
+    <<< STDOUT
+=== haxelib path FlxPartialSound
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 85, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/flxpartialsound/git/src/
+-D FlxPartialSound=0.1.0
+
+    <<< STDOUT
+=== haxelib path format
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 65, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/format/3,5,0/
+-D format=3.5.0
+
+    <<< STDOUT
+=== haxelib path jsonpatch
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 225, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/jsonpatch/1,1,0/
+-D jsonpatch=1.1.0
+F:/FNF-NovaFlare-Engine/.haxelib/jsonpath/1,1,0/
+-D jsonpath=1.1.0
+-D thx_core
+F:/FNF-NovaFlare-Engine/.haxelib/thx,core/git/src/
+-D thx.core=0.44.0
+
+    <<< STDOUT
+=== haxelib path jsonpath
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 69, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/jsonpath/1,1,0/
+-D jsonpath=1.1.0
+
+    <<< STDOUT
+=== haxelib path thx.core
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 85, stderrLen = 0
+    STDOUT >>>
+-D thx_core
+F:/FNF-NovaFlare-Engine/.haxelib/thx,core/git/src/
+-D thx.core=0.44.0
+
+    <<< STDOUT
+=== haxelib path funkin.vis
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 75, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/funkin,vis/git/src/
+-D funkin.vis=0.0.1
+
+    <<< STDOUT
+=== haxelib path grig.audio
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 75, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/grig,audio/git/src/
+-D grig.audio=0.0.0
+
+    <<< STDOUT
+=== haxelib path flxsoundfilters
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 88, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/flxsoundfilters/git/source/
+-D flxsoundfilters=0.1.0
+
+    <<< STDOUT
+=== haxelib path haxeui-core
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 84, stderrLen = 0
+    STDOUT >>>
+-D haxeui
+F:/FNF-NovaFlare-Engine/.haxelib/haxeui-core/git/
+-D haxeui-core=1.7.0
+
+    <<< STDOUT
+=== haxelib path haxeui-flixel
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 637, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/haxeui-flixel/1,7,0/
+-D haxeui-flixel=1.7.0
+F:/FNF-NovaFlare-Engine/.haxelib/flixel/git/
+-D flixel=5.9.0
+-L F:/FNF-NovaFlare-Engine/.haxelib/lime/git/ndll/
+--macro lime._internal.macros.DefineMacro.run()
+--macro haxe.macro.Compiler.addMetadata("@:autoBuild(lime._internal.macros.AssetsMacro.embedBytes())", "haxe.io.Bytes")
+F:/FNF-NovaFlare-Engine/.haxelib/lime/git/src/
+-D lime=8.3.0
+--macro openfl.utils._internal.ExtraParamsMacro.include()
+F:/FNF-NovaFlare-Engine/.haxelib/openfl/git/src/
+-D openfl=9.5.0
+-D haxeui
+F:/FNF-NovaFlare-Engine/.haxelib/haxeui-core/git/
+-D haxeui-core=1.7.0
+
+    <<< STDOUT
+=== haxelib path extension-androidtools
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 441, stderrLen = 0
+    STDOUT >>>
+F:/FNF-NovaFlare-Engine/.haxelib/extension-androidtools/git/
+-D extension-androidtools=2.1.1
+F:/FNF-NovaFlare-Engine/.haxelib/hxcpp/git/
+-D hxcpp=4.3.0
+-L F:/FNF-NovaFlare-Engine/.haxelib/lime/git/ndll/
+--macro lime._internal.macros.DefineMacro.run()
+--macro haxe.macro.Compiler.addMetadata("@:autoBuild(lime._internal.macros.AssetsMacro.embedBytes())", "haxe.io.Bytes")
+F:/FNF-NovaFlare-Engine/.haxelib/lime/git/src/
+-D lime=8.3.0
+
+    <<< STDOUT
+=== haxelib path modcharts
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = 1
+    HAXELIB_RUN_NAME = lime
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 881, stderrLen = 0
+    STDOUT >>>
+--macro addMetadata('@:build(modchart.backend.macros.Macro.buildFlxCamera())', 'flixel.FlxCamera')
+--macro addMetadata('@:build(modchart.backend.macros.Macro.buildFlxDrawTrianglesItem())', 'flixel.graphics.tile.FlxDrawTrianglesItem')
+--macro addMetadata('@:build(modchart.backend.macros.Macro.addModchartStorage())', 'flixel.FlxBasic')
+F:/FNF-NovaFlare-Engine/.haxelib/modcharts/git/
+-D modchart=1.2.3
+F:/FNF-NovaFlare-Engine/.haxelib/flixel/git/
+-D flixel=5.9.0
+-L F:/FNF-NovaFlare-Engine/.haxelib/lime/git/ndll/
+--macro lime._internal.macros.DefineMacro.run()
+--macro haxe.macro.Compiler.addMetadata("@:autoBuild(lime._internal.macros.AssetsMacro.embedBytes())", "haxe.io.Bytes")
+F:/FNF-NovaFlare-Engine/.haxelib/lime/git/src/
+-D lime=8.3.0
+--macro openfl.utils._internal.ExtraParamsMacro.include()
+F:/FNF-NovaFlare-Engine/.haxelib/openfl/git/src/
+-D openfl=9.5.0
+
+    <<< STDOUT
+=== haxelib path modcharts
+    cwd = F:\FNF-NovaFlare-Engine/
+    HAXELIB_RUN = <unset>
+    HAXELIB_RUN_NAME = <unset>
+    HAXELIB_PATH = <unset>
+    HAXEPATH = C:\HaxeToolkit\haxe
+    NEKO_INSTPATH = C:\HaxeToolkit\neko
+    exit = 0, stdoutLen = 881, stderrLen = 0
+    STDOUT >>>
+--macro addMetadata('@:build(modchart.backend.macros.Macro.buildFlxCamera())', 'flixel.FlxCamera')
+--macro addMetadata('@:build(modchart.backend.macros.Macro.buildFlxDrawTrianglesItem())', 'flixel.graphics.tile.FlxDrawTrianglesItem')
+--macro addMetadata('@:build(modchart.backend.macros.Macro.addModchartStorage())', 'flixel.FlxBasic')
+F:/FNF-NovaFlare-Engine/.haxelib/modcharts/git/
+-D modchart=1.2.3
+F:/FNF-NovaFlare-Engine/.haxelib/flixel/git/
+-D flixel=5.9.0
+-L F:/FNF-NovaFlare-Engine/.haxelib/lime/git/ndll/
+--macro lime._internal.macros.DefineMacro.run()
+--macro haxe.macro.Compiler.addMetadata("@:autoBuild(lime._internal.macros.AssetsMacro.embedBytes())", "haxe.io.Bytes")
+F:/FNF-NovaFlare-Engine/.haxelib/lime/git/src/
+-D lime=8.3.0
+--macro openfl.utils._internal.ExtraParamsMacro.include()
+F:/FNF-NovaFlare-Engine/.haxelib/openfl/git/src/
+-D openfl=9.5.0
+
+    <<< STDOUT

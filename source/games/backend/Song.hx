@@ -37,6 +37,10 @@ typedef SwagSong =
 	@:optional var keyCount:Int;
 	@:optional var mapper:String;
 	@:optional var musican:String;
+	// 歌曲署名（FE 同步）。原版谱面 JSON 自带这两个字段；V-Slice 转换时也会写入。
+	// 统一取数见 games.backend.SongCredits（暂停界面 / Freeplay 共用）。
+	@:optional var artist:String;
+	@:optional var charter:String;
 }
 
 class Song

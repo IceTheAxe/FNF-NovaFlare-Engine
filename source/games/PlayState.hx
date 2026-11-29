@@ -26,6 +26,7 @@ import flixel.graphics.FlxGraphic;
 import modchart.Manager;
 
 import general.objects.AttachedSprite;
+import general.objects.MessageBox;
 import general.objects.screen.MouseEffect;
 import general.backend.DeepDebugTracker;
 
@@ -36,6 +37,8 @@ import developer.editors.ChartingState;
 import developer.editors.CharacterEditorState;
 
 import substates.PauseSubState;
+import substates.LegacyPauseSubState;
+import substates.NewPauseSubState;
 import substates.GameOverSubstate;
 import substates.ResultsScreen;
 
@@ -294,6 +297,7 @@ class PlayState extends MusicBeatState
 
 	public var songScore:Int = 0;
 	public var songHits:Int = 0;
+	public var playerTotalNotes:Int = 0; // 玩家需要打的头部 note 总数（判定计数板 当前/总 显示用）
 	public var songMisses:Int = 0;
 	public var scoreTxt:FlxText;
 	public var judgementCounter_S:JudgementCounter; // add _S is make sure nobody make a new one broken this
@@ -361,6 +365,10 @@ class PlayState extends MusicBeatState
 	var _hold:Array<Bool> = [];
 	var _press:Array<Bool> = [];
 	var _release:Array<Bool> = [];
+
+	// FE Features
+	var hitErrorBar:HitErrorBar;
+	var guideLine:StrumGuideLine;
 
 	public function new()
 	{
@@ -574,6 +582,7 @@ class PlayState extends MusicBeatState
 
 		#if (LUA_ALLOWED || HSCRIPT_ALLOWED)
 		luaDebugGroup = new FlxTypedGroup<DebugLuaText>();
+		luaDebugGroup.visible = ClientPrefs.data.luaDebugPrint;
 		luaDebugGroup.cameras = [camOther];
 		add(luaDebugGroup);
 		#end
@@ -666,7 +675,12 @@ class PlayState extends MusicBeatState
 		timeBarBG.visible = false;
 		add(timeBarBG);
 
-		timeBar = new Bar(0, timeTxt.y + (timeTxt.height / 4), 'timeBar', function() return songPercent, 0, 1);
+		if(ClientPrefs.data.customColor && ClientPrefs.data.gradientTimeBar) {
+			timeBar = new GradientTimeBar(0, timeTxt.y + (timeTxt.height / 4), 'timeBar', function() return songPercent, 0, 1);
+		} else {
+			// 使用普通Bar
+			timeBar = new Bar(0, timeTxt.y + (timeTxt.height / 4), 'timeBar', function() return songPercent, 0, 1);
+		}
 		timeBar.scrollFactor.set();
 		timeBar.screenCenter(X);
 		timeBar.alpha = 0;
@@ -803,6 +817,17 @@ class PlayState extends MusicBeatState
 		add(keyboardViewer);
 		keyboardViewer.cameras = [camHUD];
 
+		hitErrorBar = new HitErrorBar();
+		hitErrorBar.visible = ClientPrefs.data.hitErrorBarVisible;
+		hitErrorBar.screenCenter();
+		hitErrorBar.x += ClientPrefs.data.hitErrorBarOffsetX;
+		hitErrorBar.y = FlxG.height * 0.3 + ClientPrefs.data.hitErrorBarOffsetY;
+		uiGroup.add(hitErrorBar);
+
+		guideLine = new StrumGuideLine();
+		guideLine.alpha = ClientPrefs.data.guideLineAlpha;
+		uiGroup.insert(0, guideLine);
+
 		camFollow = new FlxObject(0, 0, 1, 1);
 		camFollow.setPosition(camPos.x, camPos.y);
 		camPos.put();
@@ -894,6 +919,8 @@ class PlayState extends MusicBeatState
 		callOnScripts('onCreatePost');
 
 		cacheCountdown();
+
+		reloadTimeBarAndTextColors();
 
 		super.create();
 
@@ -987,6 +1014,44 @@ class PlayState extends MusicBeatState
 	{
 		healthBar.setColors(FlxColor.fromRGB(dad.healthColorArray[0], dad.healthColorArray[1], dad.healthColorArray[2]),
 			FlxColor.fromRGB(boyfriend.healthColorArray[0], boyfriend.healthColorArray[1], boyfriend.healthColorArray[2]));
+	}
+
+	/** 跟随角色血条色重算 TimeBar / 分数文字颜色（customColor 关闭时统一回白色） */
+	public function reloadTimeBarAndTextColors()
+	{
+		if(ClientPrefs.data.customColor)
+		{
+			var opponentColor:FlxColor = FlxColor.fromRGB(dad.healthColorArray[0], dad.healthColorArray[1], dad.healthColorArray[2]);
+			var playerColor:FlxColor = FlxColor.fromRGB(boyfriend.healthColorArray[0], boyfriend.healthColorArray[1], boyfriend.healthColorArray[2]);
+
+			if (timeBar != null) {
+				if(Std.isOfType(timeBar, GradientTimeBar)) {
+					var gradientBar:GradientTimeBar = cast timeBar;
+					gradientBar.updateGradientColors(opponentColor, playerColor);
+				} else if(Std.isOfType(timeBar, Bar)) {
+					var bar:Bar = cast timeBar;
+					bar.setColors(opponentColor);
+				}
+			}
+
+			if (scoreTxt != null)
+				scoreTxt.color = opponentColor;
+
+			if (botplayTxt != null)
+				botplayTxt.color = opponentColor;
+		}
+		else
+		{
+			if (timeBar != null) {
+				if(Std.isOfType(timeBar, GradientTimeBar)) {
+					var gradientBar:GradientTimeBar = cast timeBar;
+					gradientBar.updateGradientColors(0xFFFFFFFF, 0xFFFFFFFF);
+				} else if(Std.isOfType(timeBar, Bar)) {
+					var bar:Bar = cast timeBar;
+					bar.setColors(0xFFFFFFFF);
+				}
+			}
+		}
 	}
 
 	public function addCharacterToList(newCharacter:String, type:Int)
@@ -1273,6 +1338,33 @@ class PlayState extends MusicBeatState
 	}
 
 	//var funkin_modchart_instance:Manager;
+	/** 开局信息 toast 的正文：判定偏移 / 判定线 / Safe Frames / 各判定窗口（词走 play 语言模块） */
+	function buildStartInfoText():String
+	{
+		// Shit 档的上限 = 可命中窗口（judgeNote 的兜底档），跟 Safe Frames 是同一把尺子
+		var shitZone:Int = Math.round((ClientPrefs.data.safeFrames / 60) * 1000 * playbackRate);
+
+		var lines:Array<String> = [
+			Language.getPhrase('startInfo_ratingOffset', 'Rating Offset') + ': '
+				+ (ClientPrefs.data.ratingOffset > 0 ? '+' : '') + ClientPrefs.data.ratingOffset + ' ms' + "|" + Language.getPhrase('startInfo_playbackRate', 'Playback Rate') + ': ' + playbackRate,
+			Language.getPhrase('startInfo_noteOffset', 'Note Offset') + ': ' + ClientPrefs.data.noteOffset + ' ms',
+			Language.getPhrase('startInfo_safeFrames', 'Safe Frames') + ': ' + Std.string(ClientPrefs.data.safeFrames)
+				+ '  (±' + shitZone + ' ms)'
+		];
+
+		// 各判定窗口（diff ≤ 窗口即该档，Conductor.judgeNote 的分档；Marv 关闭时不显示）
+		var windowParts:Array<String> = [];
+		if (ClientPrefs.data.marvelousRating)
+			windowParts.push('Marv ' + ClientPrefs.data.marvelousWindow);
+		windowParts.push('Sick ' + ClientPrefs.data.sickWindow);
+		windowParts.push('Good ' + ClientPrefs.data.goodWindow);
+		windowParts.push('Bad ' + ClientPrefs.data.badWindow);
+		windowParts.push('Shit ' + shitZone);
+		lines.push(windowParts.join(' | '));
+
+		return lines.join('\n');
+	}
+
 	public function startCountdown()
 	{
 		if (ClientPrefs.data.pauseButton)
@@ -1308,6 +1400,15 @@ class PlayState extends MusicBeatState
 
 			setOnSongScripts('startedCountdown', true, false);
 			callOnScripts('onCountdownStarted');
+
+			// 开局判定信息提示（FE MessageBox 风格 toast；停留秒数可配，0 = 不创建）
+			if (ClientPrefs.data.startInfoTime > 0)
+			{
+				var infoPopup:MessageBox = MessageBox.show('${SONG.song} - ${Difficulty.getString()}', buildStartInfoText(), ClientPrefs.data.startInfoTime);
+				if (infoPopup != null)
+					infoPopup.cameras = [camHUD];
+			}
+
 			var swagCounter:Int = 0;
 			if (startOnTime > 0)
 			{
@@ -1914,6 +2015,13 @@ class PlayState extends MusicBeatState
 				makeEvent(event, i);
 
 		unspawnNotes.sort(sortByTime);
+
+		// 统计玩家侧头部 note 总数（与 goodNoteHit 的可打侧判定一致，含 playOpponent）
+		playerTotalNotes = 0;
+		for (note in unspawnNotes)
+			if (note != null && !note.isSustainNote
+				&& (ClientPrefs.data.playOpponent ? !note.mustPress : note.mustPress))
+				playerTotalNotes++;
 
 		generatedMusic = true;
 	}
@@ -2956,7 +3064,12 @@ class PlayState extends MusicBeatState
 		}
 
 		if (replayMode) @:privateAccess replayExam.unblockKeys();
-		openSubState(new PauseSubState());
+		if(ClientPrefs.data.pauseType == "NF")
+			openSubState(new PauseSubState());
+		else if(ClientPrefs.data.pauseType == "Psych")
+			openSubState(new LegacyPauseSubState());
+		else if(ClientPrefs.data.pauseType == "FE")
+			openSubState(new NewPauseSubState());
 
 		#if DISCORD_ALLOWED
 		if (autoUpdateRPC)
@@ -3331,6 +3444,7 @@ class PlayState extends MusicBeatState
 						}
 				}
 				reloadHealthBarColors();
+				reloadTimeBarAndTextColors();
 
 			case 'Change Scroll Speed':
 				if (songSpeedType != "constant")
@@ -3764,6 +3878,9 @@ class PlayState extends MusicBeatState
 	var scoreComboGraphic:FlxGraphic;
 	var scoreNumberGraphics:Array<FlxGraphic> = [];
 
+	var msText:FlxText = null;
+	var msTextTween:FlxTween;
+
 	var rateTween:FlxTween;
 	var comboTween:FlxTween;
 	var comboNumTween:Array<FlxTween> = [];
@@ -3945,8 +4062,52 @@ class PlayState extends MusicBeatState
 		if ((ClientPrefs.data.playOpponent && cpuControlled_opponent) || (!ClientPrefs.data.playOpponent && cpuControlled))
 			noteDiff = 0;
 
+		// 命中毫秒数飘字（showMS；开启 msInErrorBar 时改由 HitErrorBar 显示）
+		if (!ClientPrefs.data.hideHud && ClientPrefs.data.showMS && !ClientPrefs.data.msInErrorBar)
+		{
+			var msRating:Rating = Conductor.judgeNote(ratingsData, noteDiff / playbackRate);
+
+			if (msText != null)
+			{
+				if (msTextTween != null)
+				{
+					msTextTween.cancel();
+					msTextTween = null;
+				}
+				msText.kill();
+				msText.destroy();
+				msText = null;
+			}
+
+			msText = new FlxText(0, 0, 0, "", 16);
+			msText.setFormat(Paths.font('pixel.otf'), 16, FlxColor.WHITE, CENTER, OUTLINE, FlxColor.BLACK);
+
+			var msTiming:Float = Math.round(noteDiff * 100) / 100;
+			msText.text = (msTiming >= 0 ? "+" : "") + msTiming + 'ms';
+			switch(msRating.name)
+			{
+				case 'sick': msText.color = FlxColor.CYAN;
+				case 'good': msText.color = FlxColor.LIME;
+				case 'bad': msText.color = FlxColor.RED;
+				case 'shit': msText.color = FlxColor.RED;
+			}
+			msText.screenCenter();
+			msText.x = ClientPrefs.data.comboOffset[0] + 600;
+			msText.y -= ClientPrefs.data.comboOffset[1];
+
+			comboGroup.add(msText);
+
+			msText.alpha = 1;
+			msTextTween = FlxTween.tween(msText, {alpha: 0}, 0.2 / playbackRate, {
+				startDelay: Conductor.crochet * 0.001 / playbackRate
+			});
+		}
+
 		NoteMs.push(noteDiff / playbackRate);
 		NoteTime.push(note.strumTime);
+
+		if (hitErrorBar != null)
+			hitErrorBar.registerHit(-noteDiff);
 
 		vocals.volume = 1;
 

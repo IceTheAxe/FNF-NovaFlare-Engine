@@ -44,3 +44,4 @@ pauseButton => 暂停键
 
 compulsionPause => 强制暂停
 compulsionPauseNumber => 强制暂停次数
+totalNoteHits => 总命中数显示

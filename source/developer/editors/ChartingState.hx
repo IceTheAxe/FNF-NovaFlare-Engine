@@ -31,6 +31,10 @@ import flixel.util.FlxStringUtil;
 
 import general.objects.AttachedSprite;
 
+import developer.editors.common.ChartMinimap;
+import developer.editors.common.ChartMinimap.ChartMinimapPanel;
+import developer.editors.common.ChartMinimap.ChartMinimapSection;
+
 import substates.Prompt;
 
 import games.backend.Song;
@@ -115,6 +119,9 @@ class ChartingState extends MusicBeatState
 	];
 
 	var _file:FileReference;
+
+	// 谱面缩略图（密度条），只做轨道缩略与时间跳转
+	var chartMinimap:ChartMinimap;
 
 	var UI_box:FlxUITabMenu;
 
@@ -531,6 +538,14 @@ class ChartingState extends MusicBeatState
 				}
 			}
 		}
+
+		// 谱面缩略图（密度条）：点击/拖拽跳转时间，齿轮开 win8 设置面板
+		chartMinimap = new ChartMinimap();
+		chartMinimap.buildSections = buildMinimapSections;
+		chartMinimap.getPlayheadPos = function() return FlxG.sound.music != null ? FlxG.sound.music.time : 0;
+		chartMinimap.onSeek = seekToMinimapTime;
+		chartMinimap.openSettings = function() openSubState(new ChartMinimapPanel(chartMinimap));
+		add(chartMinimap);
 
 		addVirtualPad(ChartingStateC, ChartingStateC);
 
@@ -1981,6 +1996,82 @@ class ChartingState extends MusicBeatState
 		return daPos;
 	}
 
+	// ===== 谱面缩略图（ChartMinimap）=====
+
+	/** 给缩略图提供每个 section 的数据：起点/终点/当前 BPM/note 数 */
+	function buildMinimapSections():Array<ChartMinimapSection>
+	{
+		var out:Array<ChartMinimapSection> = [];
+		var bpm:Float = _song.bpm > 0 ? _song.bpm : 100;
+		var pos:Float = 0;
+		for (i in 0..._song.notes.length)
+		{
+			var sec = _song.notes[i];
+			if (sec == null) continue;
+			if (sec.changeBPM && sec.bpm > 0) bpm = sec.bpm;
+			// 与 sectionStartTime 同一套算法（每节至少算 1 拍），保证缩略图与跳转对齐
+			var dur:Float = Math.max(1, Math.round(getSectionBeats(i) * 4)) * 15000 / bpm;
+
+			// 旧谱面的 note 是数组形式，note[1] 是绝对轨道：0..leftKeys-1 = 玩家侧，之后 = 对手侧
+			var cnt:Int = 0;
+			var sides:Array<Int> = [0, 0];
+			var cols:Int = (leftKeys > 0) ? leftKeys : 4;
+			if (sec.sectionNotes != null)
+			{
+				for (n in sec.sectionNotes)
+				{
+					if (n == null || n.length < 2) continue;
+					var side:Int = Std.int(n[1] / cols);
+					if (side < 0) side = 0;
+					else if (side >= sides.length) side = sides.length - 1;
+					cnt++;
+					sides[side]++;
+				}
+			}
+			out.push({time: pos, endTime: pos + dur, bpm: bpm, noteCount: cnt, sideNotes: sides});
+			pos += dur;
+		}
+		return out;
+	}
+
+	/** 任意 section 的起始时间（累加前面所有节，算法与 sectionStartTime 一致） */
+	function getMinimapSectionStart(index:Int):Float
+	{
+		var daBPM:Float = _song.bpm > 0 ? _song.bpm : 100;
+		var daPos:Float = 0;
+		for (i in 0...index)
+		{
+			if (_song.notes[i] != null)
+			{
+				if (_song.notes[i].changeBPM && _song.notes[i].bpm > 0)
+					daBPM = _song.notes[i].bpm;
+				daPos += Math.max(1, Math.round(getSectionBeats(i) * 4)) * 15000 / daBPM;
+			}
+		}
+		return daPos;
+	}
+
+	/** 缩略图跳转：定位到目标节，再把音乐拉到指定时间（对齐 changeSection/resetSection 的做法） */
+	function seekToMinimapTime(ms:Float):Void
+	{
+		ms = Math.max(0, ms);
+		var target:Int = 0;
+		for (i in 0..._song.notes.length)
+		{
+			if (getMinimapSectionStart(i) <= ms) target = i;
+			else break;
+		}
+		if (curSec != target) changeSection(target, false);
+
+		if (FlxG.sound.music != null)
+		{
+			FlxG.sound.music.pause();
+			FlxG.sound.music.time = ms;
+			pauseAndSetVocalsTime();
+		}
+		updateCurStep();
+	}
+
 	var lastConductorPos:Float;
 	var colorSine:Float = 0;
 
@@ -2205,7 +2296,8 @@ class ChartingState extends MusicBeatState
 				else if (nowMoveNote != null) { nowMoveNote = null; updateGrid(); }
 			}
 
-			if (FlxG.mouse.justPressed && !noteMove)
+			// 缩略图上的点击不能落到网格上（放/删 note）
+			if (FlxG.mouse.justPressed && !noteMove && !(chartMinimap != null && chartMinimap.mouseOver))
 			{
 				if (FlxG.mouse.overlaps(curRenderedNotes))
 				{
@@ -2441,7 +2533,8 @@ class ChartingState extends MusicBeatState
 
 			if (!controls.mobileC)
 			{
-				if (FlxG.mouse.wheel != 0)
+				// 鼠标在缩略图上滚轮是缩放时间轴，别同时滚谱面
+				if (FlxG.mouse.wheel != 0 && !(chartMinimap != null && chartMinimap.barHovered))
 				{
 					FlxG.sound.music.pause();
 					if (!mouseQuant)
