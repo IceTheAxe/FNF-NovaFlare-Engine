@@ -5,7 +5,6 @@
 continues => 继续
 restart => 重新开始
 difficulty => 难度
-debug => 调试
 editor => 编辑器
 options => 选项
 exit => 退出
@@ -20,6 +19,9 @@ practice => 练习模式
 botplay => 机器人模式
 leave => 离开
 back => 返回
+debug => 测试
+hideLuaDebugText => 关闭调试显示
+
 skip_time => 跳转时间
 end_song => 结束歌曲
 debug_panel => 制图面板

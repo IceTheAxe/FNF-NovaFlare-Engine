@@ -6,6 +6,7 @@ options => Opções
 exit => Sair
 back => Voltar
 debug => Depurar
+hideLuaDebugText => Ocultar texto de depuração
 
 // ===== Créditos (compositor / criador da chart) =====
 pause_artist => Artista: {1}

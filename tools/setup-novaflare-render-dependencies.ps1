@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Timeline', 'Resolution', 'AndroidHints', 'GcBreakdown', 'RenderAttachmentTrace', 'VSync', 'FocusCadence', 'VirtualPointer', 'RenderState', 'GenerationalGC', 'ImmixReclaim', 'ImmixMark', 'RenderThreadRepair', 'ImageCoordinates')]
+    [ValidateSet('Timeline', 'Resolution', 'AndroidHints', 'GcBreakdown', 'RenderAttachmentTrace', 'VSync', 'FocusCadence', 'VirtualPointer', 'RenderState', 'GenerationalGC', 'ImmixReclaim', 'ImmixMark', 'RenderThreadRepair', 'ImageCoordinates', 'Android16K', 'CairoGC')]
     [string[]]$Component = @('Resolution')
 )
 
@@ -55,34 +55,61 @@ function Install-DependencyPatch([string]$root, [string]$patchName, [string]$mar
 
 Push-Location $workspace
 try {
+    if ('CairoGC' -in $Component) {
+        $lime = Find-DependencyRoot 'lime' 'project/Build.xml'
+        Install-DependencyPatch $lime 'lime-cairo-handle-registry.patch' ''
+        $Component = @($Component | Where-Object { $_ -ne 'CairoGC' })
+        if ($Component.Count -eq 0) { return }
+    }
+    if ('Android16K' -in $Component) {
+        $runtime = Find-DependencyRoot 'hxcpp' 'toolchain/android-toolchain-clang.xml'
+        Install-DependencyPatch $runtime 'hxcpp-android-16k.patch' ''
+        $lime = Find-DependencyRoot 'lime' 'project/Build.xml'
+        Install-DependencyPatch $lime 'lime-android-16k.patch' ''
+        $Component = @($Component | Where-Object { $_ -ne 'Android16K' })
+        if ($Component.Count -eq 0) { return }
+    }
     if ('ImageCoordinates' -in $Component) {
         $flixel = Find-DependencyRoot 'flixel' 'flixel/graphics/FlxGraphic.hx'
         Install-DependencyPatch $flixel 'flixel-image-frame-coordinates.patch' ''
         $lime = Find-DependencyRoot 'lime' 'project/Build.xml'
-        Install-DependencyPatch $lime 'lime-scaled-image-decode.patch' ''
+        $sideRatioPatch = 'lime-image-compression-side-ratio.patch'
+        if (-not (Test-DependencyPatch $lime $sideRatioPatch)) {
+            Install-DependencyPatch $lime 'lime-scaled-image-decode.patch' ''
+            Install-DependencyPatch $lime $sideRatioPatch ''
+        }
         $Component = @($Component | Where-Object { $_ -ne 'ImageCoordinates' })
         if ($Component.Count -eq 0) { return }
     }
-    if ('GenerationalGC' -in $Component -or 'ImmixReclaim' -in $Component -or 'ImmixMark' -in $Component) {
+    $immixComponents = @('GenerationalGC', 'ImmixReclaim', 'ImmixMark')
+    if (@($Component | Where-Object { $_ -in $immixComponents }).Count -gt 0) {
         $runtime = Find-DependencyRoot 'hxcpp' 'src/hx/gc/Immix.cpp'
-        $supportedRevisions = @(
-            '3f50506ae47aa801fd7e8ef7636ea2dd80b73254'
-            'ac2af3cdc20ce3173b26a56d845a264b0a372ac3'
-        )
         $revision = & git -C $runtime rev-parse HEAD
-        if ($LASTEXITCODE -ne 0 -or $revision -notin $supportedRevisions) {
-            throw "The Immix patches require the pinned NovaFlare hxcpp checkout. Run hmm install. Found: $revision"
+        if ($LASTEXITCODE -ne 0) { throw "Could not identify the selected hxcpp checkout: $runtime" }
+        if ($revision -eq 'c3494237281cb5fd81042da9a312bc3ee2160371') {
+            & git -C $runtime diff --quiet HEAD -- src/hx/gc/Immix.cpp include/hx/GC.h toolchain/common-defines.xml
+            if ($LASTEXITCODE -ne 0) { throw "Integrated Immix sources differ from the pinned hxcpp revision in $runtime" }
+            Write-Output "Verified integrated NovaFlare Immix patches in $runtime"
+        } else {
+            $supportedRevisions = @(
+                '3f50506ae47aa801fd7e8ef7636ea2dd80b73254'
+                'ac2af3cdc20ce3173b26a56d845a264b0a372ac3'
+            )
+            if ($revision -notin $supportedRevisions) {
+                throw "The Immix patches require the pinned NovaFlare hxcpp checkout. Run hmm install. Found: $revision"
+            }
+            if ('GenerationalGC' -in $Component) {
+                Install-DependencyPatch $runtime 'hxcpp-immix-generational-preference.patch' ''
+            }
+            if ('ImmixReclaim' -in $Component) {
+                Install-DependencyPatch $runtime 'hxcpp-immix-reclaim.patch' ''
+            }
+            if ('ImmixMark' -in $Component) {
+                Install-DependencyPatch $runtime 'hxcpp-immix-mark.patch' ''
+            }
         }
-        if ('GenerationalGC' -in $Component) {
-            Install-DependencyPatch $runtime 'hxcpp-immix-generational-preference.patch' ''
-        }
-        if ('ImmixReclaim' -in $Component) {
-            Install-DependencyPatch $runtime 'hxcpp-immix-reclaim.patch' ''
-        }
-        if ('ImmixMark' -in $Component) {
-            Install-DependencyPatch $runtime 'hxcpp-immix-mark.patch' ''
-        }
-        if (@($Component | Where-Object { $_ -notin @('GenerationalGC', 'ImmixReclaim', 'ImmixMark') }).Count -eq 0) { return }
+        $Component = @($Component | Where-Object { $_ -notin $immixComponents })
+        if ($Component.Count -eq 0) { return }
     }
     $lime = Find-DependencyRoot 'lime' 'project/Build.xml'
     $asyncTimelinePatch = 'lime-frame-timeline-async.patch'
@@ -98,7 +125,13 @@ try {
     $threadRepairPatch = 'lime-render-thread-repair.patch'
     $cadencePatch = 'lime-render-cadence.patch'
     $backpressurePatch = 'lime-vsync-render-backpressure.patch'
-    $backpressureInstalled = Test-DependencyPatch $lime $backpressurePatch
+    $androidRenderPacingPatch = 'lime-android-render-pacing.patch'
+    $androidDeadlinePhasePatch = 'lime-android-deadline-phase.patch'
+    $androidRenderRetryPatch = 'lime-android-render-retry.patch'
+    $renderRetryWaitPatch = 'lime-vsync-render-retry-wait.patch'
+    $renderRetryWaitInstalled = Test-DependencyPatch $lime $renderRetryWaitPatch
+    $androidRenderRetryInstalled = $renderRetryWaitInstalled -or (Test-DependencyPatch $lime $androidRenderRetryPatch)
+    $backpressureInstalled = $androidRenderRetryInstalled -or (Test-DependencyPatch $lime $androidRenderPacingPatch) -or (Test-DependencyPatch $lime $backpressurePatch)
     $cadenceInstalled = $backpressureInstalled -or (Test-DependencyPatch $lime $cadencePatch)
     $threadRepairInstalled = $cadenceInstalled -or (Test-DependencyPatch $lime $threadRepairPatch)
     $installThreadRepair = 'RenderThreadRepair' -in $Component -and !$threadRepairInstalled
@@ -118,6 +151,7 @@ try {
     if ('Resolution' -in $Component) {
         $openfl = Find-DependencyRoot 'openfl' 'src/openfl/display/Stage.hx'
         Install-DependencyPatch $openfl 'openfl-stage-render-target.patch' ''
+        Install-DependencyPatch $openfl 'openfl-stage-filter-scale.patch' ''
     }
     if ('RenderAttachmentTrace' -in $Component) {
         $openfl = Find-DependencyRoot 'openfl' 'src/openfl/display/BitmapData.hx'
@@ -151,7 +185,7 @@ try {
         Install-DependencyPatch $openfl 'openfl-sampler-binding.patch' ''
         Install-DependencyPatch $openfl 'openfl-shader-buffer-overwrite.patch' ''
     }
-    Install-DependencyPatch $lime 'lime-render-thread-build-dependencies.patch' ''
+    if (!$androidRenderRetryInstalled) { Install-DependencyPatch $lime 'lime-render-thread-build-dependencies.patch' '' }
     if ('RenderThreadRepair' -in $Component) {
         if (!$cadenceInstalled) { Install-DependencyPatch $lime $threadRepairPatch '' }
         if ($backpressureInstalled) {
@@ -160,11 +194,59 @@ try {
             Install-DependencyPatch $lime $cadencePatch ''
             Install-DependencyPatch $lime $backpressurePatch ''
         }
+        if (!$androidRenderRetryInstalled) { Install-DependencyPatch $lime $androidRenderPacingPatch '' }
+        Install-DependencyPatch $lime $androidDeadlinePhasePatch ''
+        if (!$renderRetryWaitInstalled) { Install-DependencyPatch $lime $androidRenderRetryPatch '' }
+        Install-DependencyPatch $lime $renderRetryWaitPatch ''
+        $threadedMeshPatch = 'lime-threaded-mesh-upload.patch'
+        $threadedShaderPatch = 'lime-threaded-shader-inputs.patch'
+        $limeShaderTicketPatch = 'lime-shader-param-ticket-reuse.patch'
+        $limeCompactQuadPatch = 'lime-compact-quad-shader-attributes.patch'
+        $limeProjectionPatch = 'lime-threaded-projection-matrix.patch'
+        $limeProjectionInstalled = Test-DependencyPatch $lime $limeProjectionPatch
+        $limeCompactQuadInstalled = $limeProjectionInstalled -or (Test-DependencyPatch $lime $limeCompactQuadPatch)
+        $limeShaderTicketInstalled = $limeCompactQuadInstalled -or (Test-DependencyPatch $lime $limeShaderTicketPatch)
+        if (!$limeShaderTicketInstalled -and !(Test-DependencyPatch $lime $threadedShaderPatch)) {
+            if (!(Test-DependencyPatch $lime $threadedMeshPatch)) {
+                Install-DependencyPatch $lime 'lime-threaded-quad-upload.patch' ''
+            }
+            Install-DependencyPatch $lime $threadedMeshPatch ''
+        }
+        if (!$limeShaderTicketInstalled) { Install-DependencyPatch $lime $threadedShaderPatch '' }
+        if (!$limeCompactQuadInstalled) { Install-DependencyPatch $lime $limeShaderTicketPatch '' }
+        if (!$limeProjectionInstalled) { Install-DependencyPatch $lime $limeCompactQuadPatch '' }
+        Install-DependencyPatch $lime $limeProjectionPatch ''
         $openfl = Find-DependencyRoot 'openfl' 'src/openfl/display3D/textures/TextureBase.hx'
         Install-DependencyPatch $openfl 'openfl-queued-texture-upload.patch' ''
-        Install-DependencyPatch $openfl 'openfl-quad-upload-size.patch' ''
+        $threadedQuadPatch = 'openfl-threaded-quad-upload.patch'
+        $threadedTrianglePatch = 'openfl-threaded-triangle-upload.patch'
+        $threadedTilePatch = 'openfl-threaded-tile-upload.patch'
+        if (!(Test-DependencyPatch $openfl $threadedTrianglePatch) -and !(Test-DependencyPatch $openfl $threadedTilePatch)) {
+            if (!(Test-DependencyPatch $openfl $threadedQuadPatch)) {
+                Install-DependencyPatch $openfl 'openfl-quad-upload-size.patch' ''
+            }
+            Install-DependencyPatch $openfl $threadedQuadPatch ''
+        }
+        Install-DependencyPatch $openfl $threadedTrianglePatch ''
+        Install-DependencyPatch $openfl $threadedTilePatch ''
+        $openflShaderTicketPatch = 'openfl-shader-param-ticket-reuse.patch'
+        $openflCompactQuadPatch = 'openfl-compact-quad-shader-attributes.patch'
+        $openflProjectionPatch = 'openfl-threaded-projection-matrix.patch'
+        if (!(Test-DependencyPatch $openfl $openflProjectionPatch)) {
+            if (!(Test-DependencyPatch $openfl $openflCompactQuadPatch)) {
+                if (!(Test-DependencyPatch $openfl $openflShaderTicketPatch)) {
+                    Install-DependencyPatch $openfl 'openfl-threaded-shader-inputs.patch' ''
+                }
+                Install-DependencyPatch $openfl $openflShaderTicketPatch ''
+            }
+            Install-DependencyPatch $openfl $openflCompactQuadPatch ''
+        }
+        Install-DependencyPatch $openfl 'openfl-threaded-uniform-matrix.patch' ''
+        Install-DependencyPatch $openfl $openflProjectionPatch ''
         $flixel = Find-DependencyRoot 'flixel' 'flixel/FlxG.hx'
         Install-DependencyPatch $flixel 'flixel-render-cadence.patch' ''
+        Install-DependencyPatch $flixel 'flixel-compact-quad-shader-attributes.patch' ''
+        Install-DependencyPatch $flixel 'flixel-color-matrix-filter-cache.patch' ''
     }
 }
 finally {

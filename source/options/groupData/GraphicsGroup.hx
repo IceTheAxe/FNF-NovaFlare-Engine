@@ -97,10 +97,6 @@ class GraphicsGroup extends OptionCata
 		var option:Option = new Option(this, 'cacheOnGPU', BOOL);
 		addOption(option);
 
-		// 贴图压缩（上游 ImageCompression）：0 / 0 表示不处理
-		var option:Option = new Option(this, 'maxImageSize', INT, [0, 32768, 'px']);
-		option.onChange = ImageCompression.refreshPreferences;
-		addOption(option);
 
 		var thresholdLimit = imageCompressionThresholdLimit();
 		ClientPrefs.data.minImageCompressionSize = Std.int(Math.max(0, Math.min(ClientPrefs.data.minImageCompressionSize, thresholdLimit)));
@@ -179,19 +175,18 @@ class GraphicsGroup extends OptionCata
 	function onChangeFramerate()
 	{
 		FlxG.updateFramerate = ClientPrefs.data.framerate;
+		RenderResolution.applyDrawRate(FlxG.stage);
 	}
 
 	#if !ios
 	function onChangeDrawFramerate()
 	{
-		FlxG.drawFramerate = ClientPrefs.data.drawFramerate;
+		RenderResolution.applyDrawRate(FlxG.stage);
 	}
 
 	function onChangelockRender()
 	{
-		var window = FlxG.stage.window;
-		window.lockRender = ClientPrefs.data.lockRender;
-		ClientPrefs.data.lockRender = window.lockRender;
+		RenderResolution.applyDrawRate(FlxG.stage);
 	}
 	#end
 
@@ -217,7 +212,7 @@ class GraphicsGroup extends OptionCata
 
 	function onChangeResolution()
 	{
-		RenderResolution.apply(openfl.Lib.current.stage, ClientPrefs.data.resolution);
+		RenderResolution.apply(FlxG.stage);
 	}
 
 	#if mobile

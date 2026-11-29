@@ -2531,30 +2531,20 @@ class ChartingState extends MusicBeatState
 					resetSection();
 			}
 
-			if (!controls.mobileC)
+			var wheelDelta = FlxG.mouse.wheel;
+			if (!useTouchForChart && wheelDelta != 0)
 			{
 				// 鼠标在缩略图上滚轮是缩放时间轴，别同时滚谱面
-				if (FlxG.mouse.wheel != 0 && !(chartMinimap != null && chartMinimap.barHovered))
+				if (chartMinimap == null || !chartMinimap.barHovered)
 				{
 					FlxG.sound.music.pause();
 					if (!mouseQuant)
-						FlxG.sound.music.time -= (FlxG.mouse.wheel * Conductor.stepCrochet * 0.8);
+						FlxG.sound.music.time -= wheelDelta * Conductor.stepCrochet * 0.8;
 					else
 					{
-						var time:Float = FlxG.sound.music.time;
-						var beat:Float = curDecBeat;
-						var snap:Float = quantization / 4;
-						var increase:Float = 1 / snap;
-						if (FlxG.mouse.wheel > 0)
-						{
-							var fuck:Float = CoolUtil.quantize(beat, snap) - increase;
-							FlxG.sound.music.time = Conductor.beatToSeconds(fuck);
-						}
-						else
-						{
-							var fuck:Float = CoolUtil.quantize(beat, snap) + increase;
-							FlxG.sound.music.time = Conductor.beatToSeconds(fuck);
-						}
+						var snap = quantization / 4;
+						var snappedBeat = CoolUtil.quantize(curDecBeat, snap) - wheelDelta / snap;
+						FlxG.sound.music.time = Conductor.beatToSeconds(snappedBeat);
 					}
 					pauseAndSetVocalsTime();
 				}

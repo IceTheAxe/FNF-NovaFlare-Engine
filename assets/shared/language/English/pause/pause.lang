@@ -24,6 +24,8 @@ practice => Practice
 botplay => Botplay
 leave => Leave
 back => Back
+hideLuaDebugText => Hide Debug Text
+
 skip_time => Skip Time
 end_song => End Song
 debug_panel => CHARTING PANEL
