@@ -531,7 +531,7 @@ jobs:
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
-          key: nf-hxcpp-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache_strategy.outputs.slug }}-${{ github.run_id }}
+          key: nf-hxcpp-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache_strategy.outputs.slug }}-${{ hashFiles('hmm.json') }}-${{ github.run_id }}
           path: .hxcpp_cache
 
       # 依赖没变时 key 和上面 restore 一样、缓存已存在，save 会报"已存在"——
