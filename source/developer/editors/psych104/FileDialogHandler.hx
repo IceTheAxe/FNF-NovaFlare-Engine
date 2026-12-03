@@ -78,6 +78,8 @@ class FileDialogHandler extends FlxBasic
 	public var data:String;
 	public var path:String;
 	public var completed:Bool = true;
+	/** false 时只取路径、不把文件内容读进内存：音频等二进制文件用，免得整首曲子当 UTF-8 解一遍 */
+	public var readData:Bool = true;
 	function onSaveComplete(_)
 	{
 		@:privateAccess
@@ -93,12 +95,15 @@ class FileDialogHandler extends FlxBasic
 	function onLoadComplete(_)
 	{
 		final selectedPath = @:privateAccess _fileRef.__path;
-		try this.data = File.getContent(selectedPath)
-		catch (error:Exception)
+		if (readData)
 		{
-			trace('Could not load $selectedPath: ${error.message}');
-			onErrorFn(null);
-			return;
+			try this.data = File.getContent(selectedPath)
+			catch (error:Exception)
+			{
+				trace('Could not load $selectedPath: ${error.message}');
+				onErrorFn(null);
+				return;
+			}
 		}
 		this.path = selectedPath;
 		this.completed = true;

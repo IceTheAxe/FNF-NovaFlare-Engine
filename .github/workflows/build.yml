@@ -1,0 +1,597 @@
+name: Build
+
+# 单个平台的构建 worker。整个仓库只有这一份"怎么编一个平台"的实现，
+# 上层（build-all.yml / MobileBuild.yml / release.yml）只负责用 matrix 决定编哪些、并等待哪些产物。
+#
+# 设计要点（相对逐平台各一份 WindowsBuild/LinuxBuild/MacBuild/MobileBuild）：
+#
+#  1) 平台差异收进一处 —— 步骤里的 Resolve platform extras 按目标名给出一行
+#     （渲染补丁组件 / lime rebuild 参数 / 是否需要外部 Origin 布局），下面全是通用步骤。
+#     加一个目标 = 上层 matrix 里加一行，不是一个新文件。
+#
+#  2) 缓存做成开关（use_cache），而不是按 inputs 猜。
+#     发布链走 use_cache=false 全量重编，CI 链走 use_cache=true。
+#     出 release 时宁可全量重编，也不想让缓存成为发布产物的一个变量。
+#
+#  3) ★ 本 worker 不打包。旧流程里每个平台 job 自己 zip 一次，releaser 再把这些
+#     zip 收集一遍，等于同一份字节压了两次；apk/ipa 还被套进第二层 zip
+#     （android.zip 里装 apk、ios.zip 里装 ipa），用户下载后要先解一层才能装。
+#     现在这里只上传"原始产物"（目录 / *.apk / *.ipa），压缩统一由 releaser 做一次，
+#     且 apk/ipa 直接作为 release 附件，不再套 zip。见 release.yml 的 releaser。
+#
+#  4) 环境变量优先用 job/step env 而不是内联，pwsh 与 bash 都能读。
+#     特别注意 HXCPP_COMPILE_CACHE 只走环境变量这一条通道：hxcpp 的
+#     BuildTool.runMain() 开头会把 Sys.environment() 整个灌进 defines，环境变量本身就够；
+#     再用 -D 传一遍在 Windows 上会被上游拼坏（值成了 "<路径>=<路径>"，
+#     反斜杠还翻一倍），CompileCache.init() 建目录直接失败、缓存静默失效。
+#     原理见 hxcpp-cache.yml 顶部。
+#
+#  5) 换到上游 lime/openfl/hxcpp 之后，本地对渲染线程 / Immix GC / 图像坐标的改动
+#     不再躺在依赖 fork 里，改由 tools/setup-novaflare-render-dependencies.ps1
+#     在 CI 现场打补丁 + `lime rebuild` 重编原生库。这一步是编译的前置条件，
+#     缺了整个构建会以"符号未定义"或 PCH 不匹配的方式失败。
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: '目标显示名，同时用于 job 名、缓存 key 的 slug、release 附件名、以及平台差异的键'
+        required: true
+        type: string
+      os:
+        required: true
+        type: string
+      buildArgs:
+        description: '传给 lime build 的参数'
+        required: true
+        type: string
+      artifactName:
+        description: 'actions/upload-artifact 的 name，releaser 按它下载'
+        required: true
+        type: string
+      artifactPath:
+        description: '原始产物路径（目录或 glob），本 worker 原样上传，不压缩'
+        required: true
+        type: string
+      use_cache:
+        description: '是否启用 hxcpp 编译缓存 + haxelib 依赖缓存'
+        required: false
+        type: boolean
+        default: false
+      dependencies_to_update:
+        description: '输入 "all" 强制重装所有 haxelib；留空则完全依赖缓存；也可指定库名'
+        required: false
+        type: string
+        default: ''
+      release_commit:
+        description: '发布链传入：checkout 这个 commit（update-versions 推的版本提交），而不是 dispatch 时的 ref'
+        required: false
+        type: string
+        default: ''
+
+env:
+  HAXE_VERSION: 4.3.7
+  PROJECT_NAME: NovaFlareEngine
+
+jobs:
+  build:
+    name: ${{ inputs.name }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 180
+    environment: ${{ github.repository == 'NovaFlare-Engine-Concentration/FNF-NovaFlare-Engine' && 'private-build' || 'public-build' }}
+
+    env:
+      # 设了它 hxcpp 才会用内容 hash 给 .obj 命名（跨机器命中就跳过编译）。
+      # 机制与"两族 key"的说明见 .github/workflows/hxcpp-cache.yml 顶部。
+      HXCPP_COMPILE_CACHE: ${{ github.workspace }}/.hxcpp_cache
+
+      # GameAnalytics 凭据在编译期由 gameanalytics.GACompileConfig 宏从环境变量读取
+      # （见 Project.xml 的 --macro gameanalytics.GACompileConfig.configure()）。
+      # BuildTool.runMain() 开头会把 Sys.environment() 整个灌进 defines，所以这里
+      # 只需保证变量在进程环境里可达。
+      #
+      # 凭据是可选的：没有 key 时 GAMEANALYTICS_ENABLED 不会被定义，
+      # GABridge 的方法体编译为空实现，构建照常出包。
+      # 正式仓库上的构建要"缺 key 即失败"（发布包不该静默丢掉统计），所以
+      # NOVA_GA_REQUIRED 在正式仓库里给 '1'；fork / PR 上留空。
+      NOVA_GA_GAME_KEY: ${{ github.repository == 'NovaFlare-Engine-Concentration/FNF-NovaFlare-Engine' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.NOVA_GA_GAME_KEY || '' }}
+      NOVA_GA_SECRET_KEY: ${{ github.repository == 'NovaFlare-Engine-Concentration/FNF-NovaFlare-Engine' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && secrets.NOVA_GA_SECRET_KEY || '' }}
+      NOVA_GA_REQUIRED: ${{ github.repository == 'NovaFlare-Engine-Concentration/FNF-NovaFlare-Engine' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '1' || '' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@main
+        with:
+          # 发布链必须编"版本提交"，不能编 dispatch 时的那个 ref：
+          # update-versions 会把 Project.xml / MainMenuState.hx / gitVersion.txt
+          # 改完推一个新 commit，dispatch 的 github.sha 还是推之前的。
+          ref: ${{ inputs.release_commit }}
+
+      # haxelib 的根目录在三个地方被用到（依赖缓存的 path、Install Libraries、
+      # 诊断输出），先定下来再往下走。
+      # Windows 上刻意用 C:/haxelib 这种正斜杠形式：Install Libraries 跑在 git bash 里，
+      # 写成 C:\haxelib 的话 bash 会把 \h 当转义、haxelib 收到的是个错路径，
+      # 依赖会装到别处，而依赖缓存仍然按 C:\haxelib 存取 —— 两边对不上，
+      # 缓存看着命中了其实等于没命中。Windows 的 API 认正斜杠，这里没有理由用反斜杠。
+      - name: Resolve haxelib root
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            HAXELIB_ROOT="C:/haxelib"
+          else
+            HAXELIB_ROOT="$HOME/haxelib"
+          fi
+          echo "HAXELIB_ROOT=$HAXELIB_ROOT" >> "$GITHUB_ENV"
+          echo "haxelib root: $HAXELIB_ROOT"
+
+      # 平台差异只在这里出现一次。下面所有步骤都读这几个 output，
+      # 所以"给某个平台加一个补丁组件"只需要改一行 case。
+      #
+      # 组件清单的来源（与本地/上游逐平台工作流一致）：
+      #  - Windows 额外要 GenerationalGC + Resolution
+      #  - Android 额外要 ImmixMark / Resolution / Android16K / CairoGC
+      #  - iOS 与桌面 macOS 只留 ImmixReclaim / RenderThreadRepair / ImageCoordinates
+      # rebuild 参数按各平台实际验证过的写法给：Windows/Linux 带 -64，
+      # macOS/iOS 走 -release，Android 不带 arch（由 Project.xml 的 android 段决定）。
+      - name: Resolve platform extras
+        id: platform
+        shell: bash
+        run: |
+          case "${{ inputs.name }}" in
+            Windows)
+              COMPONENTS="GenerationalGC,ImmixReclaim,RenderThreadRepair,ImageCoordinates,Resolution"
+              REBUILD="windows -64"
+              LAYOUTS=true
+              ;;
+            Linux)
+              COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
+              REBUILD="linux -64 -release"
+              LAYOUTS=true
+              ;;
+            "Linux ARM64")
+              COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
+              REBUILD="linux -arm64 -release"
+              LAYOUTS=true
+              ;;
+            "macOS ARM64"|"macOS x86_64")
+              COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
+              REBUILD="mac -release"
+              LAYOUTS=true
+              ;;
+            Android)
+              COMPONENTS="GenerationalGC,ImmixReclaim,ImmixMark,RenderThreadRepair,ImageCoordinates,Resolution,Android16K,CairoGC"
+              REBUILD="android"
+              LAYOUTS=true
+              ;;
+            iOS)
+              # iOS 的 origin_editors 定义为 desktop || android，iOS 不编编辑器，不需要布局。
+              COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
+              REBUILD="ios -release"
+              LAYOUTS=false
+              ;;
+            *)
+              echo "::error::未知的构建目标 \"${{ inputs.name }}\""
+              exit 1
+              ;;
+          esac
+          echo "components=$COMPONENTS" >> "$GITHUB_OUTPUT"
+          echo "rebuild_args=$REBUILD" >> "$GITHUB_OUTPUT"
+          echo "origin_layouts=$LAYOUTS" >> "$GITHUB_OUTPUT"
+          echo "render 组件: $COMPONENTS"
+          echo "lime rebuild: $REBUILD"
+          echo "需要 Origin 布局: $LAYOUTS"
+
+      - name: Setup Android NDK
+        if: inputs.name == 'Android'
+        uses: nttld/setup-ndk@main
+        id: setup-ndk
+        with:
+          ndk-version: r29
+
+      # iOS 固定 Xcode 16.4：runner 的默认 Xcode 会随镜像滚动，
+      # 而 hxcpp 的 mac-toolchain 对 SDK 目录名解析很挑（见下面 Resolve macOS SDK version）。
+      - name: Select Xcode 16.4
+        if: inputs.name == 'iOS'
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.4'
+
+      - name: Setup Haxe
+        uses: krdlab/setup-haxe@master
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Setup Java JDK
+        if: inputs.name == 'Android'
+        uses: actions/setup-java@main
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      # NovaFlare 的 Windows 版产物落在很深的长路径下，explorer 和部分 IO 层
+      # 在未开启长路径支持时会失败。旧 WindowsBuild.yml 就有这一步，保留。
+      - name: Enable Windows long path support
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name "LongPathsEnabled" -Value 1 -Type DWord -Force
+          $check = Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name "LongPathsEnabled"
+          Write-Output "LongPathsEnabled = $($check.LongPathsEnabled)"
+
+      # libVLC：视频后端。GTK3 + WebKitGTK 4.1：StageWebView 的 Linux 原生后端。
+      # 后面的 libGL/X11/alsa/pulse/udev 是 lime 原生库（lime rebuild linux）的编译依赖 ——
+      # 只装 libvlc 会在 rebuild 阶段找不到头文件。
+      - name: Install Linux dependencies
+        if: contains(inputs.name, 'Linux')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvlc-dev libvlccore-dev pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev \
+            libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libxext-dev libxi-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libpulse-dev libudev-dev libxkbcommon-dev
+
+      - name: Check GameAnalytics credentials
+        if: github.repository == 'NovaFlare-Engine-Concentration/FNF-NovaFlare-Engine' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        shell: pwsh
+        run: ./tools/check-gameanalytics-env.ps1 -Required
+
+      # ---------- 缓存 ----------
+      # 两条独立的线：
+      #   nf-hxcpp-<os>-<arch>-<slug>-<hmm.json hash>-<run_id>   滚动 key
+      #   nf-deps-<os>-<slug>-<hmm.json hash>                    内容 key，依赖没变就不重复上传
+      #
+      # key 里必须带 slug：Android / iOS / macOS ARM64 都跑在 macos-latest 上，
+      # 而 runner.arch 对它们是同一个值（宿主架构），光靠 os+arch 区分不开 ——
+      # 几个目标会抢同一个 key，只有一个 save 得进去，其余的全白编。
+      #
+      # 另有一条"绕过"规则：dependencies_to_update 里点名了当前 target（或 all）时
+      # 必须跳过依赖缓存 —— 缓存里的 export/ 就是上一次编出来的中间产物，
+      # 依赖都变了还复用它，编出来的是新旧混合体。
+      - name: Decide cache strategy
+        id: cache_strategy
+        shell: bash
+        env:
+          USE_CACHE: ${{ inputs.use_cache }}
+          DEPS_TO_UPDATE: ${{ inputs.dependencies_to_update }}
+          TARGET_SLUG: ${{ inputs.name }}
+        run: |
+          slug=$(echo "$TARGET_SLUG" | tr ' A-Z__' '-a-z--' | tr -cd '[:alnum:]-')
+          echo "slug=$slug" >> $GITHUB_OUTPUT
+
+          if [ "$USE_CACHE" != "true" ]; then
+            echo "use_cache=false" >> $GITHUB_OUTPUT
+            echo "skip_deps_cache=true" >> $GITHUB_OUTPUT
+            echo "::notice::发布链：全量重编，不使用任何缓存"
+            exit 0
+          fi
+
+          echo "use_cache=true" >> $GITHUB_OUTPUT
+          requested=$(echo "$DEPS_TO_UPDATE" | tr '[:upper:]' '[:lower:]' | tr ',' ' ')
+          if [ -z "$requested" ]; then
+            echo "skip_deps_cache=false" >> $GITHUB_OUTPUT
+            echo "update_libs=false" >> $GITHUB_OUTPUT
+          elif [ "$requested" = "all" ] || echo " $requested " | grep -q " $slug "; then
+            echo "skip_deps_cache=true" >> $GITHUB_OUTPUT
+            echo "update_libs=true" >> $GITHUB_OUTPUT
+            echo "::notice::$TARGET_SLUG：依赖被点名更新，跳过依赖缓存"
+          else
+            echo "skip_deps_cache=false" >> $GITHUB_OUTPUT
+            echo "update_libs=true" >> $GITHUB_OUTPUT
+            echo "libs_to_update=$requested" >> $GITHUB_OUTPUT
+          fi
+
+      # 依赖（hmm 装的库）落在 ~/haxelib（或 Windows 的 C:/haxelib），
+      # 以及工作区里的 .haxelib/（hmm newrepo 的项目本地仓库）。
+      # 依赖 key 取 hmm.json 的内容 hash：依赖没变就精确命中、也不会重复上传；
+      # 变了自然换 key（固定 key 存不进第二遍，缓存会永远冻在第一份）。
+      - name: Restore dependency cache
+        if: steps.cache_strategy.outputs.skip_deps_cache == 'false'
+        uses: actions/cache/restore@v4
+        with:
+          key: nf-deps-${{ runner.os }}-${{ steps.cache_strategy.outputs.slug }}-${{ hashFiles('hmm.json') }}
+          restore-keys: |
+            nf-deps-${{ runner.os }}-${{ steps.cache_strategy.outputs.slug }}-
+          path: |
+            .haxelib/
+            ${{ env.HAXELIB_ROOT }}
+            ~/.gradle
+
+      # hxcpp 缓存 key 必须绑 hmm.json hash：deps 缓存 miss（hmm.json 变化 → 全新
+      # 装了新 hxcpp）而 hxcpp 缓存按旧 key 命中时，恢复出来的 PCH 是拿旧 hxcpp.h
+      # 预编译的，新库一来就 "hxcpp.h has been modified since the precompiled
+      # header was built" fatal（iOS 就栽在这）。绑上 hash 后 deps 换代 → hxcpp
+      # 缓存 key/前缀一起换 → 不会拿旧 PCH 配新库；deps 没变时缓存照常命中。
+      - name: Restore hxcpp cache
+        if: inputs.use_cache
+        uses: actions/cache/restore@v4
+        with:
+          key: nf-hxcpp-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache_strategy.outputs.slug }}-${{ hashFiles('hmm.json') }}-${{ github.run_id }}
+          restore-keys: |
+            nf-hxcpp-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache_strategy.outputs.slug }}-${{ hashFiles('hmm.json') }}-
+          path: .hxcpp_cache
+
+      - name: Install Libraries
+        # 无条件跑。缓存只提供一份基础副本，不保证和当前 hmm.json 一致：hmm.json
+        # 新增依赖时旧缓存里根本没有它们，跳过这一步就会一路编到缺库报错。
+        # hmm install 本身是增量的（已满足的库直接跳过），代价只有几十秒。
+        shell: bash
+        run: |
+          set -e
+          haxelib setup "$HAXELIB_ROOT"
+          haxelib --global git hmm https://github.com/NovaFlare-Engine-haxelib/hmm-3.1.0 70aca779a9d374a6e6b83c18715a3991a147ca37 --skip-dependencies --quiet
+          haxelib --global run hmm install
+
+          # 缓存的 haxelib git checkout 会漂到上游默认分支，即使 hmm.json 钉了 commit。
+          # 这几个库每次装完都无条件钉一遍，不看缓存：
+          # - polymod：NF 的加载器补丁
+          # - thx.core / thx.semver：运行时改写
+          # - FlxPartialSound：部分混音补丁
+          for library in polymod thx.core thx.semver FlxPartialSound; do
+            haxelib --global run hmm reinstall --force "$library"
+          done
+
+          # 其余 git 依赖在 hmm.json 里全部钉的是完整 commit sha，逐库校验
+          # HEAD 是否等于 pin，不符就强制重装。为什么必须校验：
+          # - haxelib 对已存在的 git 库做 update 只会 fetch，未必把工作树真正切到钉住的
+          #   commit —— 2026-11-21 iOS 实锤：日志明明打了 "hxcpp was updated"，Immix.cpp
+          #   还是旧的，GameplayGC 的 __hxcpp_gc_is_gameplay_mode 等三个符号直接
+          #   "use of undeclared identifier"。
+          # - deps 缓存 restore-key 命中旧快照、或缓存由失败 run 存出（save 步骤在
+          #   2026-11-21 之前没有 success 门禁）都会带来漂移的工作树。
+          # 干净缓存下这段零成本：每库两次本地 rev-parse；只有真漂了才付 hmm 重装的钱。
+          # 路径注意：hmm install 装进**工作区项目本地仓库**（.haxelib/<lib>/git），
+          # 不是全局 $HAXELIB_ROOT —— 写成全局路径会 36 个库全部"没有 git checkout"空转。
+          while read -r lib ref; do
+            [ -n "$lib" ] || continue
+            case " polymod thx.core thx.semver FlxPartialSound " in
+              *" $lib "*) continue ;;  # 上面已经无条件钉过，跳过
+            esac
+            lib_dir=".haxelib/$lib/git"
+            [ -d "$lib_dir/.git" ] || { echo "::warning::$lib 没有 git checkout（$lib_dir）"; continue; }
+            head_sha=$(git -C "$lib_dir" rev-parse HEAD 2>/dev/null || echo "")
+            ref_sha=$(git -C "$lib_dir" rev-parse "$ref" 2>/dev/null || echo "")
+            if [ -z "$ref_sha" ] || [ "$head_sha" != "$ref_sha" ]; then
+              echo "::notice::$lib HEAD=$head_sha 与 hmm.json pin=$ref 不符，强制重装"
+              haxelib --global run hmm reinstall --force "$lib"
+            fi
+          done < <(awk '/"name":/ {n=$0; sub(/.*"name": *"/,"",n); sub(/".*/,"",n)}
+                        /"type": *"git"/ {g=1}
+                        g && /"ref":/ {r=$0; sub(/.*"ref": *"/,"",r); sub(/".*/,"",r); print n, r; g=0}' hmm.json)
+
+          if [ "${{ steps.cache_strategy.outputs.update_libs }}" = "true" ] && \
+             [ "${{ steps.cache_strategy.outputs.skip_deps_cache }}" = "false" ]; then
+            echo "更新指定依赖: ${{ steps.cache_strategy.outputs.libs_to_update }}"
+            haxelib --global run hmm reinstall --force ${{ steps.cache_strategy.outputs.libs_to_update }}
+          fi
+
+          # 回显关键 fork 的真实工作树位置（hmm newrepo 装的是工作区 .haxelib/<lib>/git）。
+          echo "lime revision: $(git -C ".haxelib/lime/git" rev-parse HEAD 2>/dev/null || echo 'n/a')"
+          echo "openfl revision: $(git -C ".haxelib/openfl/git" rev-parse HEAD 2>/dev/null || echo 'n/a')"
+          echo "hxcpp revision: $(git -C ".haxelib/hxcpp/git" rev-parse HEAD 2>/dev/null || echo 'n/a')"
+
+      - name: Configure Android
+        if: inputs.name == 'Android'
+        run: |
+          haxelib run lime config ANDROID_SDK $ANDROID_HOME
+          haxelib run lime config ANDROID_NDK_ROOT $ANDROID_NDK_HOME
+          haxelib run lime config JAVA_HOME $JAVA_HOME
+          haxelib run lime config ANDROID_SETUP true
+
+      # Origin 编辑器（谱面/舞台/相机）是编译期 XML→UI 宏，布局 XML/CSS 不在仓库里
+      # （originfunkin.macro.OriginEditorMacro 从 ORIGIN_ASSETS_PATH 下读，
+      #  缺了直接在宏里 Context.error）。所以只要 target 会定义 origin_editors
+      # （Project.xml: desktop || android），就必须先把布局取下来。
+      - name: Fetch Origin editor source layouts
+        if: steps.platform.outputs.origin_layouts == 'true'
+        shell: pwsh
+        run: ./tools/setup-origin-editor-layouts.ps1 -AssetsRoot "$env:GITHUB_WORKSPACE/_build/origin-editor-build-assets"
+
+      # hxcpp 当前的 pin（c349423）已包含这个修复，脚本会走"已验证"分支；
+      # 留着是为了在 pin 被回退时立刻炸在 CI 上，而不是等到运行期 allocator 崩。
+      - name: Repair native callback allocator handoff
+        if: inputs.name == 'Windows'
+        shell: pwsh
+        run: |
+          ./tools/setup-hxcpp-callback-handoff.ps1
+          ./tools/setup-hxcpp-callback-handoff.ps1 -VerifyOnly
+
+      # 换到上游 lime/openfl/hxcpp 后，本地对渲染线程 / Immix GC / 图像坐标的改动
+      # 必须在编译前打进依赖源码，并重编 lime 的原生库 —— 否则编出来的 exe/app
+      # 加载的是上游 ndll，行为与本地不一致（或直接符号未定义）。
+      - name: Prepare render thread and Immix runtime
+        shell: pwsh
+        env:
+          RENDER_COMPONENTS: ${{ steps.platform.outputs.components }}
+          REBUILD_ARGS: ${{ steps.platform.outputs.rebuild_args }}
+        run: |
+          # 环境变量是单条字符串，PowerShell 不会自动按逗号拆成 [string[]]，
+          # 不 split 的话 ValidateSet 会把整串当成一个非法组件。
+          $components = $env:RENDER_COMPONENTS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+          ./tools/setup-novaflare-render-dependencies.ps1 -Component $components
+          $rebuildArgs = $env:REBUILD_ARGS -split '\s+' | Where-Object { $_ }
+          & haxelib run lime rebuild @rebuildArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Lime native rebuild failed' }
+
+      - name: Extract current version
+        id: get_version
+        shell: bash
+        run: |
+          CURRENT_VERSION=$(sed -n 's/.*build-number="\([^"]*\)".*/\1/p' Project.xml)
+          if [ -z "$CURRENT_VERSION" ]; then
+            echo "::error::在 Project.xml 中未找到 build-number 属性"
+            exit 1
+          fi
+          echo "current_version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
+
+      # ★ macOS SDK 版本必须显式告诉 hxcpp，不能让它自己猜。
+      #
+      # hxcpp 的 toolchain/mac-toolchain.xml 用 `xcrun --sdk macosx${MACOSX_VER} clang++`
+      # 取编译器，而 MACOSX_VER 由 BuildTool.hx 那段代码扫描
+      # $DEVELOPER_DIR/Platforms/MacOSX.platform/Developer/SDKs/ 得出。那段的比较是
+      #     if (major_ver > major_best || minor_ver > minor_best) best = ver;
+      # 这个 || 是错的：主版本更小但次版本更大的旧 SDK 也会被选中，算出的版本可能
+      # 不带次版本（"26"），于是 xcrun 报 `SDK "macosx26" cannot be located`，
+      # 接着 `unable to find utility "clang++"` → `Error: Could not create PCH`。
+      # 兜底办法是外部定义 MACOSX_VER：BuildTool 的条件是 `!defines.exists("MACOSX_VER")`，
+      # 定义了就跳过猜测。但值必须是规范全版本（如 26.0），不能是 26。
+      #
+      # 覆盖所有 macOS 目标（macOS 两档 + iOS）：它们都要链 clang++，
+      # 都要走 toolchain/mac-toolchain.xml。
+      - name: Resolve macOS SDK version
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -e
+          # 用 xcodebuild -showsdks 拿"规范 SDK 名"（例如 macosx26.0），这是 xcodebuild
+          # 自己认可的写法。hxcpp 拼的是 `xcodebuild -sdk macosx${MACOSX_VER}`，
+          # 而 xcodebuild 对 -sdk 是"精确匹配"的：传 macosx26（缺次版本）就会报
+          # `SDK "macosx26" cannot be located`。
+          SDK_VER=$(xcodebuild -showsdks 2>/dev/null \
+            | grep -iE '\-sdk macosx' \
+            | grep -oE 'macosx[0-9]+(\.[0-9]+)?' \
+            | sort -V | tail -1 | sed 's/^macosx//')
+
+          # 兜底：showsdks 拿不到，就扫 SDKs 目录取版本号最高的（realpath 解析软链）。
+          if [ -z "$SDK_VER" ]; then
+            DEV=$(xcode-select -p)
+            SDK_VER=$(ls "$DEV/Platforms/MacOSX.platform/Developer/SDKs" 2>/dev/null \
+              | grep -E '^MacOSX[0-9.]+' \
+              | sed -E 's/^MacOSX([0-9.]+)\.sdk$/\1/' \
+              | sort -V | tail -1)
+          fi
+
+          echo "SDK_VER=$SDK_VER"
+
+          if [ -z "$SDK_VER" ]; then
+            echo "::error::无法解析 macOS SDK 版本（xcodebuild -showsdks 与 SDKs 目录都拿不到）"
+            exit 1
+          fi
+
+          # 必须带次版本：xcodebuild -sdk macosx<major> 严格匹配会失败。
+          case "$SDK_VER" in
+            *.*) ;;
+            *) SDK_VER="$SDK_VER.0" ;;
+          esac
+
+          # 拼出的 SDK 名先验一次，别等编到一半才发现 hxcpp 拼错了。
+          if ! xcrun --sdk "macosx$SDK_VER" clang++ --version >/dev/null 2>&1; then
+            echo "::error::xcrun 不认 SDK 'macosx$SDK_VER'（xcodebuild 当前选中的是 $(xcode-select -p)）"
+            xcrun --sdk "macosx$SDK_VER" clang++ --version || true
+            exit 1
+          fi
+
+          # hxcpp 从进程环境读 defines（BuildTool.runMain() 开头灌入 Sys.environment()），
+          # 所以用环境变量传，不用 -D —— 后者在部分平台上会被上游拼坏。
+          echo "MACOSX_VER=$SDK_VER" >> "$GITHUB_ENV"
+          echo "hxcpp will use SDK: macosx$SDK_VER"
+
+      # -always 让 hxcpp 每轮都去查内容 hash，而不是先按 mtime 判断"这个 .obj 是不是新的"。
+      # 已编过的文件由 hash 命中、直接跳过，压根不调编译器。
+      # CI 上 mtime 那条路必然失效：checkout 完源文件 mtime 全是"刚刚"，
+      # 缓存里的 .obj 怎么比都是过期的。
+      - name: Compile
+        shell: bash
+        env:
+          BUILD_NUMBER: ${{ steps.get_version.outputs.current_version }}
+          ORIGIN_LAYOUTS: ${{ steps.platform.outputs.origin_layouts }}
+        run: |
+          set -e
+          COMMIT_SHA=$(git rev-parse --short HEAD)
+
+          # 发布链跑在 workflow_dispatch 之下：把 -dev 换成 commit，产出可追溯的版本号。
+          # CI（push / pull_request）保持 Project.xml 里的原值。
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            BUILD_NUMBER="${BUILD_NUMBER/-dev/-$COMMIT_SHA}"
+          fi
+
+          EXTRA=""
+          if [ "${{ inputs.use_cache }}" = "true" ]; then
+            EXTRA="-always"
+          fi
+
+          ORIGIN_FLAG=""
+          if [ "$ORIGIN_LAYOUTS" = "true" ]; then
+            ORIGIN_FLAG="-DORIGIN_ASSETS_PATH=$GITHUB_WORKSPACE/_build/origin-editor-build-assets"
+          fi
+
+          haxelib run lime build ${{ inputs.buildArgs }} $EXTRA $ORIGIN_FLAG \
+            -Dcommit_sha=$COMMIT_SHA -Dbuild_number="$BUILD_NUMBER"
+
+      # Android 16K 页对齐：Google 对 targetSdk 35+ 的强制要求，
+      # 原生库没对齐的话装到新设备上会被拒。工具脚本自己解 apk 检查。
+      - name: Verify Android native library alignment
+        if: inputs.name == 'Android'
+        run: python3 tools/check-android-16k.py export/release/android/bin/app/build/outputs/apk/release/*.apk
+
+      # 编译失败也存：hxcpp 是并行编的，报错时大部分 .obj 已经编完了，下次照样命中。
+      # 失败那个文件不会留在缓存里（Compiler.compile() 在编译器返回非 0 时会删掉自己产出的 obj）。
+      # key 必须和上面 restore 的**同形**，只差末尾的 run_id：restore 命中靠 restore-keys
+      # 前缀匹配，save 这边少一段就永远匹配不上 —— 缓存存了，但没人读得到。
+      - name: Save hxcpp cache
+        if: always() && inputs.use_cache
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: nf-hxcpp-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache_strategy.outputs.slug }}-${{ github.run_id }}
+          path: .hxcpp_cache
+
+      # 依赖没变时 key 和上面 restore 一样、缓存已存在，save 会报"已存在"——
+      # 那属于正常情况（该缓存的正是那份），continue-on-error 兜住。
+      # 必须挂 success()：失败 run 的依赖状态没经过编译验证，存出去就是毒缓存——
+      # 2026-11-21 iOS 那颗 nf-deps-macOS-ios-6a557844… 就是失败 run 存的旧 hxcpp，
+      # 缓存 key 不可覆盖，之后每次 push 都精确命中它，普通重跑永远修不好。
+      - name: Save dependency cache
+        if: success() && steps.cache_strategy.outputs.skip_deps_cache == 'false'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: nf-deps-${{ runner.os }}-${{ steps.cache_strategy.outputs.slug }}-${{ hashFiles('hmm.json') }}
+          path: |
+            .haxelib/
+            ${{ env.HAXELIB_ROOT }}
+            ~/.gradle
+
+      # iOS：.ipa 本身就是 zip（Payload/xxx.app），这一步是**唯一**一次压缩。
+      # 旧的 MobileBuild 在这之后还会 `zip -r ios.zip *.ipa` 再套一层 ——
+      # 同一份字节压两遍，用户还得解两次才能装。现在只产 .ipa，releaser 直接当附件发。
+      - name: Make IPA
+        if: inputs.name == 'iOS'
+        shell: bash
+        run: |
+          set -e
+          cd export/release/ios/build/Release-iphoneos
+          # bundle 名取自 Project.xml 的 app.file（"NovaFlare Engine"，带空格），
+          # 与 job 级 PROJECT_NAME=NovaFlareEngine 不一致 —— 不能拿 PROJECT_NAME 拼
+          # .app 路径（PlistBuddy 会在错误路径建出假 plist、Add 全落空，Print 断言炸掉
+          # 整个 step，2026-11-21 CI 实录）。一律用 glob 解析，与下面的 mv *.app 同一手法。
+          APP_DIR="$(ls -d *.app | head -1)"
+          if [ -z "$APP_DIR" ]; then
+            echo "ERROR: no .app bundle under $(pwd)"; ls -la; exit 1
+          fi
+          echo "--- 注入目标: $APP_DIR/Info.plist ---"
+          # iOS 文件共享：lime 8.x 底没有旧 NF fork 的 ios.file-sharing 机制（换底丢失），
+          # 打包时用 PlistBuddy 把两个 key 注进 Info.plist —— 否则 IPA 装上后在
+          # 文件/Finder 里看不到沙盒目录（FE Mobile cache-build.yml 同款做法）。
+          # key 已存在时 Add 非零退出，用 Set 兜底；最后 Print 进日志留证。
+          /usr/libexec/PlistBuddy -c "Add :UIFileSharingEnabled bool true" "$APP_DIR/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :UIFileSharingEnabled true" "$APP_DIR/Info.plist"
+          /usr/libexec/PlistBuddy -c "Add :LSSupportsOpeningDocumentsInPlace bool true" "$APP_DIR/Info.plist" 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :LSSupportsOpeningDocumentsInPlace true" "$APP_DIR/Info.plist"
+          echo "--- Info.plist 文件共享 key ---"
+          /usr/libexec/PlistBuddy -c "Print :UIFileSharingEnabled" "$APP_DIR/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :LSSupportsOpeningDocumentsInPlace" "$APP_DIR/Info.plist"
+          rm -rf Payload
+          mkdir Payload
+          mv *.app Payload
+          # -X 去掉 zip 里的扩展属性（macOS 资源叉），装的时候少一堆 __MACOSX/ 垃圾
+          zip -r -X "${{ env.PROJECT_NAME }}.ipa" Payload
+
+      - name: Upload raw artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifactName }}
+          path: ${{ inputs.artifactPath }}
+          if-no-files-found: error
+          # 产物已经压过（zip/apk/ipa）或本来就是二进制，再压一遍纯浪费 CPU。
+          # 真正的压缩在 releaser 统一做。
+          compression-level: 0
+          retention-days: 14

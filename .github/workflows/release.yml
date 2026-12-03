@@ -17,9 +17,16 @@ on:
         required: false
         type: string
         default: ''
+      dependencies_to_update:
+        description: '留空 = 全部走缓存；输入 "all" 强制重装所有 haxelib。发布链默认建议留空'
+        required: false
+        default: ''
 
 permissions:
   contents: write
+
+env:
+  PROJECT_NAME: NovaFlareEngine
 
 jobs:
   update-versions:
@@ -36,22 +43,28 @@ jobs:
       - name: Parse version input
         id: parse-version
         run: |
+          set -euo pipefail
           input="${{ github.event.inputs.version_input }}"
           version_name=$(echo "$input" | awk '{print $1}')
           version_number=$(echo "$input" | awk '{print $2}')
           commit_sha=$(git rev-parse --short HEAD)
           current_timestamp=$(date +%Y%m%d%H%M)
-          
+
           version_number_int=$(echo "$version_number" | tr -d '.')
           current_date=$(date +%y%m%d)
           version_number_int_with_timestamp="${version_number_int}${current_date}"
+
+          if [ -z "$version_name" ] || [ -z "$version_number" ]; then
+            echo "::error::version_input 需要两个字段，格式：\"版本名 版本号\"，例如：1.2.0-Dev 2.7"
+            exit 1
+          fi
 
           echo "Parsed version name: $version_name"
           echo "Parsed version number: $version_number"
           echo "Version number without dots: $version_number_int"
           echo "Version number with timestamp: $version_number_int_with_timestamp"
           echo "Commit SHA: $commit_sha"
-          
+
           echo "version_name=$version_name" >> $GITHUB_OUTPUT
           echo "version_number=$version_number" >> $GITHUB_OUTPUT
           echo "version_number_int_with_timestamp=$version_number_int_with_timestamp" >> $GITHUB_OUTPUT
@@ -59,6 +72,7 @@ jobs:
 
       - name: Update gitVersion.txt
         run: |
+          set -euo pipefail
           echo "Updating gitVersion.txt..."
           echo "${{ steps.parse-version.outputs.version_name }}" > gitVersion.txt
           echo "${{ steps.parse-version.outputs.version_number }}" >> gitVersion.txt
@@ -67,6 +81,7 @@ jobs:
 
       - name: Update Project.xml
         run: |
+          set -euo pipefail
           echo "Updating Project.xml..."
           if grep -q 'build-number="[0-9]*"' Project.xml; then
             sed -i "s/\(<app title=\"NovaFlare Engine\".* build-number=\"\)[0-9]*\(\"\)/\1${{ steps.parse-version.outputs.version_number_int_with_timestamp }}\2/" Project.xml
@@ -79,6 +94,7 @@ jobs:
 
       - name: Update MainMenuState.hx
         run: |
+          set -euo pipefail
           echo "Updating MainMenuState.hx..."
           sed -i "s/\(public static var novaFlareEngineVersion:String = '\)[^']*/\1${{ steps.parse-version.outputs.version_name }}/" source/states/mainMenuState/MainMenuState.hx
           sed -i "s/\(public static var novaFlareEngineDataVersion:Float = \)[0-9.]*/\1${{ steps.parse-version.outputs.version_number }}/" source/states/mainMenuState/MainMenuState.hx
@@ -87,10 +103,11 @@ jobs:
       - name: Commit all changes
         id: commit-version
         run: |
+          set -euo pipefail
           git config --local user.email "actions@github.com"
           git config --local user.name "GitHub Actions"
           git add gitVersion.txt Project.xml source/states/mainMenuState/MainMenuState.hx
-    
+
           if git diff --cached --quiet; then
             echo "No changes to commit"
           else
@@ -98,81 +115,174 @@ jobs:
             git push
           fi
           echo "sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
-          
-  mobile-build:
-    name: "Mobile Build (macOS 14)"
+
+  build:
+    name: ${{ matrix.name }}
     needs: update-versions
-    uses: ./.github/workflows/MobileBuild.yml
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            buildArgs: windows
+            artifactName: windows-x86_64
+            artifactPath: export\release\windows\bin\*
+
+          - name: Linux
+            os: ubuntu-latest
+            buildArgs: linux
+            artifactName: linux-x86_64
+            artifactPath: export/release/linux/bin/*
+
+          - name: Linux ARM64
+            os: ubuntu-latest
+            buildArgs: linux -arm64 -D HXCPP_ARM64
+            artifactName: linux-arm64
+            artifactPath: export/release/linux/bin/*
+
+          - name: macOS ARM64
+            os: macos-latest
+            buildArgs: mac -arm64 -D HXCPP_ARM64
+            artifactName: macos-arm64
+            artifactPath: export/release/macos/bin/*
+
+          - name: macOS x86_64
+            os: macos-26
+            buildArgs: mac -64 -D HXCPP_M64
+            artifactName: macos-x86_64
+            artifactPath: export/release/macos/bin/*
+
+          - name: Android
+            os: macos-latest
+            buildArgs: android
+            artifactName: android-arm64
+            artifactPath: export/release/android/bin/app/build/outputs/apk/release/*.apk
+
+          - name: iOS
+            os: macos-latest
+            buildArgs: ios -arm64 -nosign
+            artifactName: ios-arm64
+            artifactPath: export/release/ios/build/Release-iphoneos/*.ipa
+    uses: ./.github/workflows/build.yml
     with:
-      dependencies_to_update: 'all'
-    secrets: inherit
-
-  macos-build:
-    name: "macOS Build"
-    needs: mobile-build
-    uses: ./.github/workflows/MacBuild.yml
-    secrets: inherit
-
-  windows-build:
-    name: "Windows Build"
-    needs: update-versions
-    uses: ./.github/workflows/WindowsBuild.yml
-    secrets: inherit
-
-  linux-build:
-    name: "Linux Build"
-    needs: update-versions
-    uses: ./.github/workflows/LinuxBuild.yml
+      name: ${{ matrix.name }}
+      os: ${{ matrix.os }}
+      buildArgs: ${{ matrix.buildArgs }}
+      artifactName: ${{ matrix.artifactName }}
+      artifactPath: ${{ matrix.artifactPath }}
+      use_cache: false
+      dependencies_to_update: ${{ inputs.dependencies_to_update }}
+      # 必须钉到 update-versions 推的那个 commit：dispatch 触发的 github.sha 是
+      # 推送之前的 ref，不钉的话编出来的是"旧版本号 + 新代码"的产物。
+      release_commit: ${{ needs.update-versions.outputs.commit_sha }}
     secrets: inherit
 
   releaser:
-    name: "Create Release"
-    needs: [update-versions, mobile-build, macos-build, windows-build, linux-build]
+    name: Package and Publish
+    needs: [update-versions, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      VERSION_NAME: ${{ needs.update-versions.outputs.version_name }}
     steps:
-      - name: Download Android Build
+      - name: Download Windows build
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: androidBuild
-          path: artifacts/
+          name: windows-x86_64
+          path: artifacts/windows-x86_64
 
-      - name: Download iOS Build
+      - name: Download Linux build
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: iOSBuild
-          path: artifacts/
+          name: linux-x86_64
+          path: artifacts/linux-x86_64
 
-      - name: Download macOS14 Build
+      - name: Download Linux ARM64 build
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: macOSBuild-14
-          path: artifacts/
+          name: linux-arm64
+          path: artifacts/linux-arm64
 
-      - name: Download macOS15 Build
+      - name: Download macOS ARM64 build
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: macOSBuild-15
-          path: artifacts/
+          name: macos-arm64
+          path: artifacts/macos-arm64
 
-      - name: Download Windows Build
+      - name: Download macOS x86_64 build
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: windowsBuild
-          path: artifacts/
+          name: macos-x86_64
+          path: artifacts/macos-x86_64
 
-      - name: Download Linux Build
+      - name: Download Android build
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: LinuxBuild
-          path: artifacts/
+          name: android-arm64
+          path: artifacts/android
 
-      - name: List downloaded artifacts
+      - name: Download iOS build
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-arm64
+          path: artifacts/ios
+
+      - name: Assemble release files
+        shell: bash
         run: |
-          find artifacts/ -type f -name "*" | sort
-          echo "Total files found:"
-          find artifacts/ -type f -name "*" | wc -l
+          set -euo pipefail
+          mkdir -p dist
+
+          pack() {
+            local dir="$GITHUB_WORKSPACE/artifacts/$1"
+            local out="$GITHUB_WORKSPACE/dist/$2"
+            if [ ! -d "$dir" ]; then
+              echo "::error::缺少产物目录: $dir"
+              return 1
+            fi
+            local count=$(ls -A "$dir" | wc -l)
+            if [ "$count" -eq 0 ]; then
+              echo "::error::$dir 是空的，产物上传失败了"
+              return 1
+            fi
+            echo "packing $1 -> $2 ($count entries)"
+            (cd "$dir" && zip -r -X -9 "$out" .)
+          }
+
+          pack windows-x86_64    "${{ env.PROJECT_NAME }}-Windows-x86_64-V$VERSION_NAME.zip"
+          pack linux-x86_64      "${{ env.PROJECT_NAME }}-Linux-x86_64-V$VERSION_NAME.zip"
+          pack linux-arm64       "${{ env.PROJECT_NAME }}-Linux-arm64-V$VERSION_NAME.zip"
+          pack macos-arm64       "${{ env.PROJECT_NAME }}-macOS-arm64-V$VERSION_NAME.zip"
+          pack macos-x86_64      "${{ env.PROJECT_NAME }}-macOS-x86_64-V$VERSION_NAME.zip"
+
+          shopt -s nullglob
+          apks=(artifacts/android/*.apk)
+          ipas=(artifacts/ios/*.ipa)
+          shopt -u nullglob
+
+          if [ ${#apks[@]} -eq 0 ]; then
+            echo "::error::没有找到 apk（Android 构建可能失败了）"
+            exit 1
+          fi
+          if [ ${#ipas[@]} -eq 0 ]; then
+            echo "::error::没有找到 ipa（iOS 构建可能失败了）"
+            exit 1
+          fi
+
+          cp "${apks[0]}" "dist/${{ env.PROJECT_NAME }}-Android-arm64-V$VERSION_NAME.apk"
+          cp "${ipas[0]}" "dist/${{ env.PROJECT_NAME }}-iOS-arm64-nosign-V$VERSION_NAME.ipa"
+
+          echo "---- release files ----"
+          ls -lh dist/
 
       - name: Prepare release metadata
         id: release-metadata
@@ -191,12 +301,17 @@ jobs:
             core.setOutput('prerelease', 'false');
             if (!replace) return;
 
-            const expected = ['android.zip', 'ios.zip', 'linux.zip', 'macOS-14.zip', 'macOS-15.zip', 'windows.zip'];
+            // 新的资产命名规则：NovaFlareEngine-<平台>-V<版本名>.(zip|apk|ipa)
+            const files = fs.readdirSync('dist');
+            if (files.length === 0) throw new Error('dist 目录为空，无法替换发布');
+            const expected = files.sort();
             for (const name of expected) {
-              if (!fs.existsSync(`artifacts/${name}`) || fs.statSync(`artifacts/${name}`).size === 0) {
+              const full = `dist/${name}`;
+              if (!fs.existsSync(full) || fs.statSync(full).size === 0) {
                 throw new Error(`Missing or empty replacement asset: ${name}`);
               }
             }
+
             let release;
             let isLatest = false;
             if (process.env.ORIGINAL_RELEASE_METADATA) {
@@ -277,8 +392,9 @@ jobs:
           name: ${{ steps.release-metadata.outputs.name }}
           body: ${{ steps.release-metadata.outputs.body }}
           files: |
-            artifacts/*.zip
+            dist/*
           fail_on_unmatched_files: true
+          allowUpdates: true
 
       - name: Restore replacement release publication state
         if: inputs.replace_existing_release
@@ -291,7 +407,7 @@ jobs:
             const {release, isLatest} = JSON.parse(fs.readFileSync('release-original.json', 'utf8'));
             const {id} = JSON.parse(fs.readFileSync('release-replacement.json', 'utf8'));
             const {data: replacement} = await github.rest.repos.getRelease({...context.repo, release_id: id});
-            const expected = ['android.zip', 'ios.zip', 'linux.zip', 'macOS-14.zip', 'macOS-15.zip', 'windows.zip'];
+            const expected = fs.readdirSync('dist').sort();
             if (expected.some(name => !replacement.assets.some(asset => asset.name === name && asset.size > 0 && asset.state === 'uploaded'))) {
               throw new Error('Replacement assets are incomplete; leaving the release as a draft');
             }

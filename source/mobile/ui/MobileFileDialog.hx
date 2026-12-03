@@ -54,6 +54,10 @@ class MobileFileDialog extends Dialog {
 	var directory:String;
 	var confirmed:Array<String> = [];
 	var pendingOverwrite:Null<String>;
+	/** 对话框已销毁：系统选择器的回调可能在关闭之后才到，别再碰 UI 和结果。 */
+	var disposed:Bool = false;
+	/** 系统选择器正开着。这期间 Flixel 的 BACK 不能用来关本对话框。 */
+	public var systemPickerOpen(default, null):Bool = false;
 
 	public static function choose(request:MobileFileDialogRequest):Void {
 		if (currentDialog != null) {
@@ -94,7 +98,10 @@ class MobileFileDialog extends Dialog {
 		}
 
 		onDialogClosed = event -> onSelected(event.button == DialogButton.OK ? confirmed : []);
-		registerEvent(UIEvent.DESTROY, _ -> onDestroyed());
+		registerEvent(UIEvent.DESTROY, _ -> {
+			disposed = true;
+			onDestroyed();
+		});
 	}
 
 	function addInputs():Void {
@@ -124,6 +131,9 @@ class MobileFileDialog extends Dialog {
 		parentButton.height = 40;
 		parentButton.onClick = _ -> showDirectory(Path.directory(directory));
 		actions.addComponent(parentButton);
+		// 系统选择器：绕开目录树，直接从 Download / 云盘 / 其他应用的授权目录挑文件。
+		// SAVE 和 DIRECTORY 系统侧做不到，所以只在 OPEN 系出现。
+		if (request.mode == OPEN || request.mode == OPEN_MULTIPLE) addAction(actions, 'System…', openSystemPicker);
 		if (request.mode == DIRECTORY || request.mode == SAVE) addAction(actions, 'Open Folder', openSelectedFolder);
 		if (request.mode == OPEN_MULTIPLE) addAction(actions, 'Add / Remove', toggleSelectedFile);
 		final action = switch (request.mode) {
@@ -142,6 +152,40 @@ class MobileFileDialog extends Dialog {
 		button.height = 40;
 		button.onClick = _ -> callback();
 		actions.addComponent(button);
+	}
+
+	/**
+	 * 转到系统文档选择器。回调发生在 GL 线程的 postUpdate 里（见 mobile.backend.DocumentPicker），
+	 * 三种结果分别处理：取消留在原地、读取失败给提示、类型不符不接收。
+	 */
+	function openSystemPicker():Void {
+		if (disposed || systemPickerOpen) return;
+		if (mobile.backend.DocumentPicker.active) {
+			status.text = 'A system picker is already open.';
+			return;
+		}
+		systemPickerOpen = true;
+		status.text = 'Opening system picker…';
+		mobile.backend.DocumentPicker.pick(extensions, path -> {
+			systemPickerOpen = false;
+			if (disposed) return;
+			if (path == null) {
+				// 用户取消：回到目录树，不动已选状态。
+				status.text = '';
+				return;
+			}
+			if (path.length == 0) {
+				// 有 URI 但读不出来：云盘未缓存、权限被撤、零字节。
+				status.text = 'Could not read that file. Try a local copy.';
+				return;
+			}
+			// Android 侧不过滤扩展名，回来自己校验一次，别把选错的文件交给下游解析。
+			if (extensions.length > 0 && !extensions.contains(Path.extension(path).toLowerCase())) {
+				status.text = 'Unsupported file type: ' + Path.withoutDirectory(path);
+				return;
+			}
+			accept([path]);
+		});
 	}
 
 	function showDirectory(path:String):Bool {
@@ -225,6 +269,7 @@ class MobileFileDialog extends Dialog {
 	}
 
 	function accept(paths:Array<String>):Void {
+		if (disposed) return;
 		confirmed = paths;
 		hideDialog(DialogButton.OK);
 	}
@@ -285,7 +330,9 @@ private class MobileFileDialogModal extends FlxSubState {
 	}
 
 	override public function update(elapsed:Float):Void {
-		if (FlxG.android.justPressed.BACK && !closing && dialog != null) {
+		// 系统选择器在前台时，BACK 属于它，不能顺手把本对话框一起关掉
+		// （否则结果回来时 disposed 已置位，选中的文件被丢掉）。
+		if (FlxG.android.justPressed.BACK && !closing && dialog != null && !dialog.systemPickerOpen) {
 			dialog.hideDialog(DialogButton.CANCEL);
 			return;
 		}

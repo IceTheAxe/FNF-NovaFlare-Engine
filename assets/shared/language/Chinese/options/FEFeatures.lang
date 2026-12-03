@@ -1,4 +1,9 @@
 FEFeatures => FE 功能
+PauseMenu => 暂停菜单
+HitFeedback => 打击反馈
+Visuals => 视觉
+Assist => 辅助
+Debug => 调试
 pauseType => 暂停样式
 coolBackdrop => 炫酷背景
 showMS => 显示延迟

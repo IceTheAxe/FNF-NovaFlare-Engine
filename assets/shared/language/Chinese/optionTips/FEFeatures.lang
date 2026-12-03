@@ -1,4 +1,9 @@
 FEFeatures => 自定义 FE 专属功能和视觉设置。
+PauseMenu => 暂停菜单的样式与动画行为。
+HitFeedback => 打击误差条与毫秒提示。
+Visuals => 游戏内视觉元素的颜色与透明度。
+Assist => 开局提示、回放与闲置辅助功能。
+Debug => 脚本调试输出。
 pauseType => 选择游戏暂停时使用的菜单样式。
 coolBackdrop => 为暂停菜单启用动态动画背景。
 showMS => 在屏幕上实时显示帧延迟（毫秒）。

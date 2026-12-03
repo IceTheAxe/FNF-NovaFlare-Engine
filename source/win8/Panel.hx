@@ -401,7 +401,12 @@ class Panel extends MusicBeatSubstate
 			true
 		);
 		scroller.infScroll = false;
-		scroller.dragSensitivity = 1.0;
+		// MouseMove 的拖拽增量是"向下拖 → target+"（直加式界面 content.y = base + scroll 的约定），
+		// 而面板是 FE 家偏移式映射（applyScroll 里 row.y = baseY - scroll）：target+ = 内容上移。
+		// 直接用会把拖拽方向整个反掉（向上拖内容反而下走）→ 灵敏度取负号把拖拽翻回跟手方向，
+		// 顺带让拖拽速度的符号落进 target 空间，惯性方向才和手指一致。滚轮灵敏度本来就是按
+		// 偏移式配的负值，两者符号一致后才共享同一套惯性物理。
+		scroller.dragSensitivity = -1.0;
 		scroller.deceleration = 0.92;
 		scroller.mouseWheelSensitivity = -1000.0;
 		scroller.dragStartDelayMs = 100;

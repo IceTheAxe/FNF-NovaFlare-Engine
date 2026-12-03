@@ -1,6 +1,7 @@
 package general.backend;
 
 import haxe.Json;
+import haxe.ds.Map;
 
 import sys.thread.Mutex;
 
@@ -411,8 +412,67 @@ class Paths
 		return 'assets/songs/$key.$SOUND_EXT';
 	}
 
+	/**
+	 * 谱面编辑器音频挂点：显式音轨文件优先，其次谱面同目录通用名扫描。
+	 * 由编辑器打开/导入谱面时回填、载入新谱面时重置；字段为 null 时零行为变化。
+	 * 音频向导落地文件能被编辑器与 PlayState（playtest）同时解析到。
+	 */
+	public static var chartInstPath:Null<String> = null;
+	public static var chartAudioDir:Null<String> = null;
+	/** 显式人声文件：key = 小写 postfix。人声槽位被别处占用时向导会落成 *-imported.*，只有靠这张表才播得到。 */
+	public static var chartVocalsPaths:Map<String, String> = new Map<String, String>();
+
+	/** 谱面编辑器音频解析：显式文件优先，其次 chartAudioDir 同目录通用名扫描。 */
+	static function getChartEditorSound(kind:String, ?postfix:String):Sound
+	{
+		#if sys
+		if(kind == 'inst' && chartInstPath != null && chartInstPath.length > 0 && FileSystem.exists(chartInstPath))
+			return Sound.fromFile(chartInstPath);
+
+		var dir:String = chartAudioDir;
+		if(dir == null || dir.length < 1) return null;
+		if(!dir.endsWith('/')) dir += '/';
+
+		var names:Array<String> = [];
+		if(kind == 'inst')
+		{
+			names = ['inst.ogg', 'Inst.ogg', 'inst.mp3', 'audio.ogg', 'Audio.ogg', 'audio.mp3'];
+		}
+		else
+		{
+			var key:String = (postfix != null) ? postfix.toLowerCase() : '';
+			var explicit:String = chartVocalsPaths.exists(key) ? chartVocalsPaths.get(key) : null;
+			if(explicit != null && explicit.length > 0 && FileSystem.exists(explicit))
+				return Sound.fromFile(explicit);
+
+			if(postfix != null && postfix.length > 0)
+			{
+				names.push('voices-' + postfix.toLowerCase() + '.ogg');
+				names.push('Voices-' + postfix + '.ogg');
+				names.push('voices-' + postfix.toLowerCase() + '.mp3');
+				names.push('Voices-' + postfix + '.mp3');
+			}
+			names.push('voices.ogg');
+			names.push('Voices.ogg');
+			names.push('vocals.ogg');
+			names.push('Vocals.ogg');
+			names.push('voices.mp3');
+		}
+		for (name in names)
+		{
+			var p:String = dir + name;
+			if(FileSystem.exists(p)) return Sound.fromFile(p);
+		}
+		#end
+		return null;
+	}
+
 	inline static public function voices(song:String, postfix:String = null):Any
 	{
+		#if sys
+		var chartSnd:Sound = getChartEditorSound('voices', postfix);
+		if(chartSnd != null) return chartSnd;
+		#end
 		var songKey:String = '${formatToSongPath(song)}/Voices';
 		if (postfix != null)
 			songKey += '-' + postfix;
@@ -423,6 +483,10 @@ class Paths
 
 	inline static public function inst(song:String):Any
 	{
+		#if sys
+		var chartSnd:Sound = getChartEditorSound('inst');
+		if(chartSnd != null) return chartSnd;
+		#end
 		var songKey:String = '${formatToSongPath(song)}/Inst';
 		var inst = returnSound(null, songKey, 'songs');
 		return inst;

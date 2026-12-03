@@ -175,6 +175,11 @@ class Main extends Sprite
 		}
 
 		setupGame();
+		#if android
+		// 系统文档选择器（ACTION_GET_CONTENT）的 JNI 回调跑在 Android UI 线程，
+		// 只能入队；这里在 GL 线程的 postUpdate 统一派发，避免跨线程碰 File/Flx。
+		flixel.FlxG.signals.postUpdate.add(mobile.backend.DocumentPicker.flush);
+		#end
 		#if (mobile && FLX_MOUSE)
 		mobile.input.VirtualPointerOverlay.install(Lib.current.stage);
 		#end

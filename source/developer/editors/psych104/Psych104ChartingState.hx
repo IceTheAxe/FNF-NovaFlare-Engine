@@ -14,11 +14,23 @@ import lime.media.AudioBuffer;
 
 import flash.media.Sound;
 import flash.geom.Rectangle;
+import flash.net.FileFilter;
 
 import haxe.Json;
 import haxe.Exception;
 import haxe.io.Bytes;
 
+import developer.editors.common.ChartMinimap;
+import developer.editors.common.ChartMinimap.ChartMinimapPanel;
+import developer.editors.common.ChartMinimap.ChartMinimapSection;
+import developer.editors.common.ChartConvertCore.ChartImportInfo;
+import developer.editors.common.ChartConverter;
+import developer.editors.common.ChartAudioImportWizard;
+import developer.editors.common.ChartAudioImportWizard.ChartAudioImportResult;
+import developer.editors.common.ChartImportDialog;
+import developer.editors.common.ChartImportDialog.ChartConvertOptions;
+import developer.editors.common.OsuArchiveExtractor;
+import developer.editors.common.OsuArchiveExtractor.ExtractResult;
 import developer.editors.psych104.MetaNote;
 import developer.editors.psych104.MetaNote.EventMetaNote;
 import developer.editors.psych104.VSlice;
@@ -60,6 +72,7 @@ enum abstract UndoAction(String)
 	var MOVE_NOTE = 'Move Note';
 	var SELECT_NOTE = 'Select Note';
 	var KEY_COUNT = 'Keys per Side';
+	var CHANGE_NOTE_DATA = 'Change Note Data';
 }
 
 enum abstract ChartingTheme(String)
@@ -149,6 +162,9 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 	var curSec:Int = 0;
 
 	var chartEditorSave:FlxSave;
+	var chartMinimap:ChartMinimap;
+	/** 拖拽缩略图前音频是否在播放：松手后只恢复本来就在播的情况 */
+	var minimapWasPlaying:Bool = false;
 	var mainBox:PsychUIBox;
 	var mainBoxPosition:FlxPoint = FlxPoint.get(920, 40);
 	var infoBox:PsychUIBox;
@@ -160,7 +176,9 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 	var prevGridBg:ChartingGridSprite;
 	var gridBg:ChartingGridSprite;
 	var nextGridBg:ChartingGridSprite;
-	var waveformSprite:FlxSprite;
+	var waveformSprite:FlxSprite; // 人声轨（左半，玩家）
+	var waveformSpriteOpp:FlxSprite; // 人声轨（右半，对手）
+	var waveformSpriteInst:FlxSprite; // 器乐轨（整条，垫在两条人声下面）
 	var scrollY:Float = 0;
 	
 	var zoomList:Array<Float> = [
@@ -233,8 +251,14 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 	var fullTipText:FlxText;
 	
 	var vortexEnabled:Bool = false;
-	var waveformEnabled:Bool = false;
-	var waveformTarget:WaveformTarget = INST;
+	var scrollMult:Float = 1;
+	var sustainMult:Float = 1;
+	var waveformInst:Bool = false;
+	var waveformPlayer:Bool = false;
+	var waveformOpponent:Bool = false;
+	var waveformFollowIcons:Bool = false;
+	var waveformCache:Map<String, Array<Array<Array<Float>>>> = new Map();
+	var audioGeneration:Int = 0;
 	var sessionBackups:Array<String> = [];
 
 	static function readDirectory(path:String):Array<String>
@@ -270,6 +294,11 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 
 	override function create()
 	{
+		// FPS 计数器是挂在舞台上的独立 Sprite（Main.fpsVar），不受相机影响，
+		// 位置固定在左上角(10,10)，跟本编辑器左上角的 File/Edit/View 面板叠在一起
+		if (Main.fpsVar != null)
+			Main.fpsVar.visible = false;
+
 		general.objects.screen.MouseEffect.enterEditor();
 		prepareChartLanes(PlayState.SONG);
 		if(Difficulty.list.length < 1) Difficulty.resetList();
@@ -293,6 +322,8 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 
 		chartEditorSave = new FlxSave();
 		chartEditorSave.bind('chart_editor_data', CoolUtil.getSavePath());
+		EditorAudioState.load(chartEditorSave);
+		loadWaveformPrefs();
 
 		bg = new FlxSprite().loadGraphic(Paths.image('menuDesat'));
 		bg.antialiasing = ClientPrefs.data.antialiasing;
@@ -313,10 +344,21 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 
 		createGrids();
 
-		waveformSprite = new FlxSprite(gridBg.x + (SHOW_EVENT_COLUMN ? GRID_SIZE : 0), 0).makeGraphic(1, 1, 0x00FFFFFF);
+		// 三条都用 unique 位图：波形是自绘 pixels，共享位图会被后画的那条覆盖，dispose 时还会误伤别人
+		waveformSpriteInst = new FlxSprite(gridBg.x + (SHOW_EVENT_COLUMN ? GRID_SIZE : 0), 0).makeGraphic(1, 1, 0x00FFFFFF, true);
+		waveformSpriteInst.scrollFactor.x = 0;
+		waveformSpriteInst.visible = false;
+		add(waveformSpriteInst);
+
+		waveformSprite = new FlxSprite(gridBg.x + (SHOW_EVENT_COLUMN ? GRID_SIZE : 0), 0).makeGraphic(1, 1, 0x00FFFFFF, true);
 		waveformSprite.scrollFactor.x = 0;
 		waveformSprite.visible = false;
 		add(waveformSprite);
+
+		waveformSpriteOpp = new FlxSprite(gridBg.x + (SHOW_EVENT_COLUMN ? GRID_SIZE : 0), 0).makeGraphic(1, 1, 0x00FFFFFF, true);
+		waveformSpriteOpp.scrollFactor.x = 0;
+		waveformSpriteOpp.visible = false;
+		add(waveformSpriteOpp);
 
 		dummyArrow = new FlxSprite().makeGraphic(1, 1, FlxColor.WHITE);
 		dummyArrow.setGraphicSize(GRID_SIZE, GRID_SIZE);
@@ -411,7 +453,7 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 			icon.alpha = 0.6;
 			icon.scrollFactor.set();
 			icon.scale.set(0.3, 0.3);
-			icon.updateHitbox();
+			realignIconOffset(icon);
 			icon.ID = i+1;
 			add(icon);
 			icons.push(icon);
@@ -553,7 +595,7 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		fullTipText.text = (controls.mobileC) ? [
 			"Up/Down - Move Conductor's Time",
 			"Left/Right - Change Sections",
-			"Up/Down (On The Right) - Decrease/Increase Note Sustain Length",
+			"Up/Down (Middle Left) - Decrease/Increase Note Sustain Length",
 			"Hold Y to Increase/Decrease move by 4x",
 			"",
 			"C - Preview Chart",
@@ -561,7 +603,7 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 			"X - Stop/Resume Song",
 			"",
 			"Tap a note to delete; drag to move",
-			"Hold S and tap to select multiple notes",
+			"Hold H and tap to select multiple notes",
 			"Z - Hide Action TouchPad Buttons",
 			"V/D - Zoom in/out",
 			""
@@ -602,7 +644,30 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		].join('\n');
 		fullTipText.screenCenter();
 		add(fullTipText);
-		addVirtualPad(ChartingStateC, ChartingStateC);
+
+		// 谱面缩略图（密度条）：点击/拖拽跳转时间，齿轮开 win8 设置面板。
+		// 设置存进编辑器自己的 chart_editor_data，跟其它编辑器选项一起走
+		chartMinimap = new ChartMinimap(chartEditorSave);
+		chartMinimap.buildSections = buildMinimapSections;
+		// cachedSectionTimes 是 Conductor 空间（= music.time + offset），播放头也用同一空间
+		chartMinimap.getPlayheadPos = function() return FlxG.sound.music != null ? Conductor.songPosition : 0;
+		chartMinimap.onSeek = seekToMinimapTime;
+		chartMinimap.onScrubStart = function()
+		{
+			minimapWasPlaying = FlxG.sound.music != null && FlxG.sound.music.playing;
+			if (minimapWasPlaying) setSongPlaying(false);
+		};
+		chartMinimap.onScrubEnd = function()
+		{
+			if (minimapWasPlaying) setSongPlaying(true);
+			minimapWasPlaying = false;
+		};
+		chartMinimap.openSettings = function() openSubState(new ChartMinimapPanel(chartMinimap));
+		chartMinimap.cameras = [camUI];
+		add(chartMinimap);
+
+		// D-Pad 也在 CHART_EDITOR 里建（尺寸要跟动作键一起收小），所以这里 DPad 传 NONE
+		addVirtualPad(NONE, CHART_EDITOR);
 		super.create();
 	}
 
@@ -947,9 +1012,15 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 				{
 					if (controls.mobileC)
 					{
+						// 动作键整体显示/隐藏：D-Pad 与 Z 自身始终保留。
+						// 按对象比较而不是按 tag —— Up2/Down2 的 tag 与 D-Pad 的 UP/DOWN 相同。
+						var showActions:Bool = !virtualPad.buttonA.visible;
 						virtualPad.forEachAlive(function(button:mobile.flixel.FlxButton){
-							if(button.tag != 'Z' && button.tag != 'LEFT' && button.tag != 'RIGHT' && button.tag != 'UP' && button.tag != 'DOWN')
-								virtualPad.buttonP.visible = virtualPad.buttonE.visible = button.visible = !button.visible;
+							if (button == virtualPad.buttonUp || button == virtualPad.buttonDown
+								|| button == virtualPad.buttonLeft || button == virtualPad.buttonRight
+								|| button.tag == 'Z')
+								return;
+							button.visible = showActions;
 						});
 					}
 				}
@@ -1114,8 +1185,9 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 					else loadSection(0);
 					Conductor.songPosition = FlxG.sound.music.time = vocals.time = opponentVocals.time = timeToGoBack;
 				}
-				else if (wheelDelta != 0 || scrollUp != scrollDown)
-					scrollChart(wheelDelta, scrollUp, holdingAlt, elapsed);
+			// 鼠标在缩略图上滚轮是缩放时间轴，别同时滚谱面（W/S 键滚动不受影响）
+			else if (scrollUp != scrollDown || (wheelDelta != 0 && !(chartMinimap != null && chartMinimap.barHovered)))
+				scrollChart(wheelDelta, scrollUp, holdingAlt, elapsed);
 				else if(virtualPad.buttonX.justPressed || FlxG.keys.justPressed.SPACE)
 				{
 					setSongPlaying(!FlxG.sound.music.playing);
@@ -1326,7 +1398,15 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 			}
 		}
 
-		var useTouchForChart = controls.mobileC;
+		// 网格输入判定触摸与鼠标共存：桌面端不能只看 controls.mobileC
+		// （它只表示移动控件不透明度 > 0，桌面存档/导入手机存档时可能非 0，
+		// 会把鼠标点击全吞进空的触摸列表），按本帧有无真实触摸选分支。
+		var useTouchForChart:Bool;
+		#if mobile
+		useTouchForChart = controls.mobileC;
+		#else
+		useTouchForChart = hasActiveTouch();
+		#end
 		#if (mobile && FLX_MOUSE)
 		useTouchForChart = useTouchForChart && mobile.input.VirtualMouse.getActive() == null;
 		if (usedTouchForChart != useTouchForChart)
@@ -1381,7 +1461,8 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 			else if(FlxG.mouse.justMoved)
 				updateSelectionBox();
 		}
-		else if(FlxG.mouse.pressedRight && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0))
+		else if(FlxG.mouse.pressedRight && (FlxG.mouse.deltaScreenX != 0 || FlxG.mouse.deltaScreenY != 0)
+			&& !(chartMinimap != null && chartMinimap.mouseOver))
 		{
 			selectionBox.setPosition(FlxG.mouse.screenX, FlxG.mouse.screenY);
 			selectionStart.set(FlxG.mouse.screenX, FlxG.mouse.screenY);
@@ -1452,7 +1533,7 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 							var closest = noteAtPointer(noteData, touch.y);
 							if(closest != null && (!closest.isEvent || !lockedEvents))
 							{
-								if(virtualPad.buttonS.pressed || holdingAlt) // Select Note/Event
+								if(virtualPad.buttonH.pressed || holdingAlt) // Select Note/Event
 								{
 									var sel = selectedNotes.copy();
 									if(!selectedNotes.contains(closest))
@@ -1460,7 +1541,7 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 										selectedNotes.push(closest);
 										addUndoAction(SELECT_NOTE, {old: sel, current: selectedNotes.copy()});
 									}
-									else if(!virtualPad.buttonS.pressed || !holdingAlt)
+									else if(!virtualPad.buttonH.pressed || !holdingAlt)
 									{
 										resetSelectedNotes();
 										selectedNotes.remove(closest);
@@ -1541,7 +1622,7 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 				}
 				else if(!ignoreClickForThisFrame)
 				{
-					if(touch.justPressed && !virtualPad.buttonS.pressed)
+					if(touch.justPressed && !virtualPad.buttonH.pressed)
 						resetSelectedNotes();
 		
 					dummyArrow.visible = false;
@@ -1555,6 +1636,9 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		} else {
 			if (FlxG.mouse.justPressed) pendingNotePress = null;
 			if(FlxG.mouse.justPressed && (FlxG.mouse.overlaps(mainBox.bg) || FlxG.mouse.overlaps(infoBox.bg)))
+				ignoreClickForThisFrame = true;
+			// 谱面缩略图上的点击不能落到网格上（放/删 note）
+			else if(FlxG.mouse.justPressed && chartMinimap != null && chartMinimap.mouseOver)
 				ignoreClickForThisFrame = true;
 			trackNotePress(FlxG.mouse.screenX, FlxG.mouse.screenY);
 	
@@ -1737,12 +1821,12 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 					{
 						if(hitSoundPlayer && note.mustPress)
 						{
-							FlxG.sound.play(Paths.sound('hitsound'), hitsoundPlayerStepper.value);
+							FlxG.sound.play(Paths.sound(EditorAudioState.hitSound(true)), hitsoundPlayerStepper.value);
 							hitSoundPlayer = false;
 						}
 						else if(hitSoundOpp && !note.mustPress)
 						{
-							FlxG.sound.play(Paths.sound('hitsound'), hitsoundOpponentStepper.value);
+							FlxG.sound.play(Paths.sound(EditorAudioState.hitSound(false)), hitsoundOpponentStepper.value);
 							hitSoundOpp = false;
 						}
 					}
@@ -1762,7 +1846,7 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 			
 			// moved from beatHit()
 			if(metronomeStepper.value > 0 && lastBeatHit != curBeat)
-				FlxG.sound.play(Paths.sound('Metronome_Tick'), metronomeStepper.value);
+				FlxG.sound.play(Paths.sound(EditorAudioState.metronomeSound(curBeat % 4 == 0)), metronomeStepper.value);
 
 			lastBeatHit = curBeat;
 		}
@@ -1773,9 +1857,9 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 			var sineValue:Float = 0.75 + Math.cos(Math.PI * noteSelectionSine * (isMovingNotes ? 8 : 2)) / 4;
 			//trace(sineValue);
 
-			var qPress = (virtualPad.buttonP.justPressed || FlxG.keys.justPressed.Q);
-			var ePress = (virtualPad.buttonE.justPressed || FlxG.keys.justPressed.E);
-			var addSus = (virtualPad.buttonY.pressed || FlxG.keys.pressed.SHIFT ? 4 : 1) * (Conductor.stepCrochet / 2);
+			var qPress = (virtualPad.buttonUp2.justPressed || FlxG.keys.justPressed.Q);
+			var ePress = (virtualPad.buttonDown2.justPressed || FlxG.keys.justPressed.E);
+			var addSus = (virtualPad.buttonY.pressed || FlxG.keys.pressed.SHIFT ? 4 : 1) * (Conductor.stepCrochet / 2) * sustainMult;
 			if(qPress) addSus *= -1;
 
 			if(qPress != ePress && selectedNotes.length != 1)
@@ -1833,6 +1917,17 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 	function beginNotePress(note:MetaNote, screenX:Int, screenY:Int, touchId:Null<Int>):Void
 	{
 		pendingNotePress = {note: note, screenX: screenX, screenY: screenY, gridY: dummyArrow.y, touchId: touchId, dragged: false};
+	}
+
+	// 本帧是否有真实触摸活动。桌面端 Win 平板/ARM64 有触摸屏，但纯鼠标机器
+	// FlxG.touches.list 恒空；justReleased 也要算，否则拖着 note 松手那一帧
+	// 会落到鼠标分支，stopMovingNotes() 不触发。
+	function hasActiveTouch():Bool
+	{
+		for (touch in FlxG.touches.list)
+			if (touch.pressed || touch.justReleased) return true;
+
+		return false;
 	}
 
 	function touchHitsControls(touch:flixel.input.touch.FlxTouch):Bool
@@ -2034,13 +2129,13 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		if (wheelDelta != 0 && mouseSnapCheckBox.checked)
 		{
 			var snap = Conductor.stepCrochet / (curQuant / 16) / curZoom;
-			time = Math.round((time - wheelDelta * speed * snap) / snap) * snap;
+			time = Math.round((time - wheelDelta * speed * snap * scrollMult) / snap) * snap;
 			if (time > 0) time += 0.000001;
 		}
 		else
 		{
 			// One wheel tick keeps the old 60 FPS seek distance regardless of update rate.
-			var distance = wheelDelta != 0 ? -wheelDelta * 0.1 : (scrollUp ? -1 : 1) * 1.5 * elapsed;
+			var distance = (wheelDelta != 0 ? -wheelDelta * 0.1 : (scrollUp ? -1 : 1) * 1.5 * elapsed) * scrollMult;
 			time += Conductor.crochet * speed * distance / curZoom;
 		}
 		music.time = FlxMath.bound(time, 0, Math.max(0, music.length - 1));
@@ -2073,6 +2168,69 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		if(secStartTime == null || secCrochet == null || secRows == null) return;
 
 		scrollY = (((Conductor.songPosition - secStartTime) / secCrochet * GRID_SIZE * 4) + (secRows * GRID_SIZE)) * curZoom - FlxG.height/2;
+	}
+
+	// ===== 谱面缩略图（ChartMinimap）=====
+
+	/** 给缩略图提供每个 section 的数据：时间用 cachedSectionTimes，note 数现场从 notes[] 统计 */
+	function buildMinimapSections():Array<ChartMinimapSection>
+	{
+		var out:Array<ChartMinimapSection> = [];
+		if(PlayState.SONG == null || PlayState.SONG.notes == null || cachedSectionTimes == null) return out;
+
+		var songLen:Float = (FlxG.sound.music != null && FlxG.sound.music.length > 0) ? FlxG.sound.music.length : 0;
+		for (i in 0...PlayState.SONG.notes.length)
+		{
+			var st:Null<Float> = cast cachedSectionTimes[i];
+			if(st == null) break;
+			var et:Float = (i + 1 < cachedSectionTimes.length) ? cachedSectionTimes[i + 1] : Math.max(songLen, st + 1);
+			var bpm:Float = (i < cachedSectionBPMs.length) ? cachedSectionBPMs[i] : PlayState.SONG.bpm;
+			out.push({time: st, endTime: et, bpm: bpm, noteCount: 0, sideNotes: [for (p in 0...GRID_PLAYERS) 0]});
+		}
+		if(out.length == 0) return out;
+
+		// 现场编辑的真数据源是 notes[]（MetaNote）：按时间归节，按 songData[1] / 每侧轨道数归轨道
+		var cols:Int = GRID_COLUMNS_PER_PLAYER;
+		for (note in notes)
+		{
+			if(note == null || note.isEvent) continue;
+			var t:Float = note.strumTime;
+			var side:Int = (cols > 0) ? Std.int(note.songData[1] / cols) : 0;
+			if(side < 0) side = 0;
+			else if(side >= GRID_PLAYERS) side = GRID_PLAYERS - 1;
+
+			for (j in 0...out.length)
+			{
+				if(t < out[j].endTime || j == out.length - 1)
+				{
+					out[j].noteCount++;
+					out[j].sideNotes[side]++;
+					break;
+				}
+			}
+		}
+		return out;
+	}
+
+	/** 缩略图跳转：定位 curSec（变了才 loadSection，scrub 拖拽时别每帧重载网格）+ 直接拉音乐时间。
+		cachedSectionTimes 是 Conductor 空间（= music.time + offset），换算回音频时间再落，人声跟主音轨对齐 */
+	function seekToMinimapTime(ms:Float):Void
+	{
+		var music = FlxG.sound.music;
+		if(music == null) return;
+		ms = FlxMath.bound(ms, 0, music.length - 1);
+
+		var target:Int = 0;
+		for (i => t in cachedSectionTimes)
+		{
+			if(t <= ms) target = i;
+			else break;
+		}
+		if(curSec != target) loadSection(target);
+
+		music.time = FlxMath.bound(ms - Conductor.offset, 0, music.length - 1);
+		Conductor.songPosition = music.time + Conductor.offset;
+		vocals.time = opponentVocals.time = music.time;
 	}
 
 	function updateSelectionBox()
@@ -2241,6 +2399,10 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 	{
 		PlayState.SONG = song;
 		prepareChartLanes(song);
+		// 重置编辑器音频挂点：新谱面的音频上下文由各打开流程在 loadChart 之后回填
+		Paths.chartInstPath = null;
+		Paths.chartAudioDir = null;
+		Paths.chartVocalsPaths.clear();
 		StageData.loadDirectory(PlayState.SONG);
 		Conductor.bpm = PlayState.SONG.bpm;
 	}
@@ -2317,6 +2479,9 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		updateAudioVolume();
 		setPitch();
 		_cacheSections();
+		audioGeneration++;
+		waveformCache.clear();
+		updateWaveform();
 	}
 
 	function onSongComplete()
@@ -2747,6 +2912,12 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 			icon.changeIcon(iconName);
 		}
 
+		// changeIcon 换帧后宽度可能和建图标时不同（mod 图标帧宽五花八门），重新对准列中心
+		recenterGridIcons();
+		// changeIcon（含 gf 换图）内部 updateHitbox 会抹掉缩放锚定补偿，全部补回
+		for (icon in icons)
+			if (icon != null) realignIconOffset(icon);
+
 		if(icons.length > 1)
 		{
 			var iconP1:HealthIcon = icons[0];
@@ -2769,10 +2940,37 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		_lastSec = curSec;
 	}
 
+	function recenterGridIcons():Void
+	{
+		if (gridBg == null || icons.length == 0) return;
+		var startX:Float = gridBg.x + (SHOW_EVENT_COLUMN ? GRID_SIZE : 0);
+		for (i in 0...icons.length)
+		{
+			var icon:HealthIcon = icons[i];
+			if (icon == null) continue;
+			icon.x = startX + GRID_SIZE * (i * GRID_COLUMNS_PER_PLAYER + GRID_COLUMNS_PER_PLAYER / 2) - icon.width / 2;
+		}
+	}
+
+	/**
+	 * 恢复本项目 flixel 的缩放左上角锚定补偿 offset。
+	 * HealthIcon.updateHitbox 会把 offset 覆盖成 iconOffsets（本项目恒 0），抹掉
+	 * FlxSprite.updateHitbox 写入的 -0.5*(width-frameWidth) 补偿——0.3 倍图标会被绘制
+	 * 中心推向右下 0.5*(frameWidth-width)。补回后 icon 的 x/y 即绘制左上角，
+	 * recenterGridIcons 按 width 居中的数学才成立。
+	 */
+	function realignIconOffset(icon:HealthIcon):Void
+	{
+		icon.updateHitbox();
+		icon.offset.set(-0.5 * (icon.width - icon.frameWidth), -0.5 * (icon.height - icon.frameHeight));
+	}
+
 	var playbackSlider:PsychUISlider;
 
 	var mouseSnapCheckBox:PsychUICheckBox;
 	var ignoreProgressCheckBox:PsychUICheckBox;
+	var scrollMultStepper:PsychUINumericStepper;
+	var sustainMultStepper:PsychUINumericStepper;
 	var hitsoundPlayerStepper:PsychUINumericStepper;
 	var hitsoundOpponentStepper:PsychUINumericStepper;
 	var metronomeStepper:PsychUINumericStepper;
@@ -2822,6 +3020,22 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		playerMuteCheckBox = new PsychUICheckBox(objX + 100, objY, 'Mute', 60, updateAudioVolume);
 		opponentMuteCheckBox = new PsychUICheckBox(objX + 200, objY, 'Mute', 60, updateAudioVolume);
 
+		objY += 42;
+		if(chartEditorSave.data.scrollMult != null) scrollMult = chartEditorSave.data.scrollMult;
+		if(chartEditorSave.data.sustainMult != null) sustainMult = chartEditorSave.data.sustainMult;
+		scrollMultStepper = new PsychUINumericStepper(objX, objY, 0.5, scrollMult, 0.5, 10, 1);
+		scrollMultStepper.onValueChange = function()
+		{
+			scrollMult = scrollMultStepper.value;
+			chartEditorSave.data.scrollMult = scrollMult;
+		};
+		sustainMultStepper = new PsychUINumericStepper(objX + 100, objY, 0.5, sustainMult, 0.5, 10, 1);
+		sustainMultStepper.onValueChange = function()
+		{
+			sustainMult = sustainMultStepper.value;
+			chartEditorSave.data.sustainMult = sustainMult;
+		};
+
 		tab_group.add(playbackSlider);
 		tab_group.add(mouseSnapCheckBox);
 		tab_group.add(ignoreProgressCheckBox);
@@ -2842,6 +3056,11 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		tab_group.add(playerMuteCheckBox);
 		tab_group.add(opponentVolumeStepper);
 		tab_group.add(opponentMuteCheckBox);
+
+		tab_group.add(new FlxText(scrollMultStepper.x, scrollMultStepper.y - 15, 100, 'Scroll Mult:'));
+		tab_group.add(new FlxText(sustainMultStepper.x, sustainMultStepper.y - 15, 100, 'Sustain Mult:'));
+		tab_group.add(scrollMultStepper);
+		tab_group.add(sustainMultStepper);
 	}
 
 	var gameOverCharDropDown:PsychUIDropDownMenu;
@@ -3440,6 +3659,38 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 			softReloadNotes(true);
 		});
 
+		objY += 40;
+		var mirrorSongButton:PsychUIButton = new PsychUIButton(objX, objY, 'Mirror Song', function()
+		{
+			var func:Void->Void = function()
+			{
+				var mirroredNotes:Array<MetaNote> = [];
+				var oldData:Array<Int> = [];
+				var newData:Array<Int> = [];
+				for (note in notes)
+				{
+					if(note == null || note.isEvent) continue;
+
+					var data:Int = Std.int(note.songData[1]);
+					var mirrored:Int = Std.int((Math.floor(data / GRID_COLUMNS_PER_PLAYER) * GRID_COLUMNS_PER_PLAYER) + GRID_COLUMNS_PER_PLAYER - note.noteData - 1);
+					note.changeNoteData(mirrored);
+					positionNoteXByData(note);
+					mirroredNotes.push(note);
+					oldData.push(data);
+					newData.push(mirrored);
+				}
+
+				if(mirroredNotes.length > 0)
+					addUndoAction(CHANGE_NOTE_DATA, {notes: mirroredNotes, oldData: oldData, newData: newData});
+
+				softReloadNotes(true);
+				showOutput('Mirrored ${mirroredNotes.length} notes across the entire song');
+			}
+
+			if(!ignoreProgressCheckBox.checked) openSubState(new Prompt('Mirror all notes in the song?', func));
+			else func();
+		});
+
 		tab_group.add(mustHitCheckBox);
 		tab_group.add(gfSectionCheckBox);
 		tab_group.add(altAnimSectionCheckBox);
@@ -3461,6 +3712,7 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		tab_group.add(swapSectionButton);
 		tab_group.add(duetSectionButton);
 		tab_group.add(mirrorNotesButton);
+		tab_group.add(mirrorSongButton);
 	}
 
 	function reloadNotesDropdowns()
@@ -3681,6 +3933,9 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		{
 			PlayState.SONG.offset = audioOffsetStepper.value;
 			Conductor.offset = audioOffsetStepper.value;
+			// 采样窗口依赖 offset，缓存 key 不含它，改 offset 必须主动失效（FE 侧漏了）
+			audioGeneration++;
+			waveformCache.clear();
 			updateWaveform();
 		};
 
@@ -3790,11 +4045,18 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 			upperBox.isMinimized = true;
 			upperBox.bg.visible = false;
 
-			fileDialog.open(function()
+			fileDialog.open(null, 'Open Chart (.json/.sm/.ssc/.osu/.osz/.qua/.qp/.mid/.mc)',
+				[new FileFilter('Chart Files', '*.json;' + ChartConverter.FILE_FILTER)], function()
 			{
+				var filePath:String = fileDialog.path.replace('\\', '/');
+				// 选到 .sm/.osu/.qua/.mid/.mc 这类外部谱面：交给导入向导，不当 JSON 解析
+				if(ChartConverter.detectFormat(filePath) != null)
+				{
+					openChartImportDialog(filePath);
+					return;
+				}
 				try
 				{
-					var filePath:String = fileDialog.path.replace('\\', '/');
 					var loadedChart:SwagSong = Song.parseJSON(fileDialog.data, filePath.substr(filePath.lastIndexOf('/')));
 					if(loadedChart == null || !Reflect.hasField(loadedChart, 'song')) //Check if chart is ACTUALLY a chart and valid
 					{
@@ -3805,7 +4067,8 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 					var func:Void->Void = function()
 					{
 						loadChart(loadedChart);
-						Song.chartPath = fileDialog.path;
+						Paths.chartAudioDir = filePath.substring(0, filePath.lastIndexOf('/') + 1);
+						Song.chartPath = filePath;
 						reloadNotesDropdowns();
 						prepareReload();
 						showOutput('Opened chart "${Song.chartPath}" successfully!');
@@ -4030,6 +4293,32 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 			upperBox.bg.visible = false;
 
 			saveChart(false);
+		},btnWid);
+		btn.text.alignment = LEFT;
+		tab_group.add(btn);
+		#end
+
+		#if !mobile
+		btnY += 20;
+		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Save (Legacy)', function()
+		{
+			if(!fileDialog.completed) return;
+			upperBox.isMinimized = true;
+			upperBox.bg.visible = false;
+
+			saveChart(true, true);
+		},btnWid);
+		btn.text.alignment = LEFT;
+		tab_group.add(btn);
+
+		btnY += 20;
+		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Save as (Legacy)...', function()
+		{
+			if(!fileDialog.completed) return;
+			upperBox.isMinimized = true;
+			upperBox.bg.visible = false;
+
+			saveChart(false, true);
 		},btnWid);
 		btn.text.alignment = LEFT;
 		tab_group.add(btn);
@@ -4425,6 +4714,51 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		btn.text.alignment = LEFT;
 		tab_group.add(btn);
 		
+		// === 谱面导入（StepMania / osu!mania / Quaver / MIDI / Malody）===
+		btnY += 20;
+		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Import Chart...', function()
+		{
+			if(!fileDialog.completed) return;
+			upperBox.isMinimized = true;
+			upperBox.bg.visible = false;
+
+			fileDialog.open(null, 'Open Chart (.sm/.ssc/.osu/.osz/.qua/.qp/.mid/.mc)',
+				[new FileFilter('Chart Files', ChartConverter.FILE_FILTER)], function()
+			{
+				openChartImportDialog(fileDialog.path.replace('\\', '/'));
+			});
+		}, btnWid);
+		btn.text.alignment = LEFT;
+		tab_group.add(btn);
+
+		// === 谱面导出（StepMania / osu!mania / Quaver）===
+		btnY += 20;
+		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Export Chart...', function()
+		{
+			if(!fileDialog.completed) return;
+			upperBox.isMinimized = true;
+			upperBox.bg.visible = false;
+
+			updateChartData();
+			var keys:Int = GRID_COLUMNS_PER_PLAYER;
+
+			ClientPrefs.toggleVolumeKeys(false);
+			var dialog:ChartImportDialog = new ChartImportDialog(ChartImportDialog.MODE_EXPORT, keys, keys);
+			dialog.onConfirm = function(opts:ChartConvertOptions)
+			{
+				var targetFormat:String = opts.format;
+				if(targetFormat == null) return;
+				performChartExport(targetFormat, opts.diff);
+			};
+			dialog.onCancel = function()
+			{
+				showOutput('Chart export cancelled');
+			};
+			openSubState(dialog);
+		}, btnWid);
+		btn.text.alignment = LEFT;
+		tab_group.add(btn);
+
 		btnY += 20;
 		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Update (Legacy)...', function()
 		{
@@ -4473,6 +4807,42 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 
 		btnY++;
 		btnY += 20;
+		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Swap Song', function()
+		{
+			var func:Void->Void = function()
+			{
+				var maxData:Int = GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS;
+				var swappedNotes:Array<MetaNote> = [];
+				var oldData:Array<Int> = [];
+				var newData:Array<Int> = [];
+				for (note in notes)
+				{
+					if(note == null || note.isEvent) continue;
+
+					var data:Int = Std.int(note.songData[1]);
+					var swapped:Int = (data + GRID_COLUMNS_PER_PLAYER) % maxData;
+					note.changeNoteData(swapped);
+					positionNoteXByData(note);
+					swappedNotes.push(note);
+					oldData.push(data);
+					newData.push(swapped);
+				}
+
+				if(swappedNotes.length > 0)
+					addUndoAction(CHANGE_NOTE_DATA, {notes: swappedNotes, oldData: oldData, newData: newData});
+
+				softReloadNotes(true);
+				showOutput('Swapped ${swappedNotes.length} notes between Player and Opponent');
+			}
+
+			if(!ignoreProgressCheckBox.checked) openSubState(new Prompt('Swap Player and Opponent tracks\nacross the entire song?', func));
+			else func();
+		}, btnWid);
+		btn.text.alignment = LEFT;
+		tab_group.add(btn);
+
+		btnY++;
+		btnY += 20;
 		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Preview (${(controls.mobileC) ? 'C' : 'F12'})', openPsych104EditorPlayState, btnWid);
 		btn.text.alignment = LEFT;
 		tab_group.add(btn);
@@ -4487,6 +4857,10 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Exit', function()
 		{
 			PlayState.chartingMode = false;
+			// 离开编辑器必须清掉音频挂点，否则回到 Freeplay 正常游玩会沿用编辑器导入的音轨
+			Paths.chartInstPath = null;
+			Paths.chartAudioDir = null;
+			Paths.chartVocalsPaths.clear();
 			MusicBeatState.switchState(new developer.editors.MasterEditorMenu());
 			FlxG.sound.playMusic(Paths.music('freakyMenu'));
 			FlxG.mouse.visible = false;
@@ -4665,13 +5039,6 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		var btnY = 1;
 		var btnWid = Std.int(tab.width);
 
-		if(chartEditorSave.data.waveformEnabled != null)
-			waveformEnabled = chartEditorSave.data.waveformEnabled;
-		if(chartEditorSave.data.waveformTarget != null)
-			waveformTarget = chartEditorSave.data.waveformTarget;
-		if(chartEditorSave.data.waveformColor != null)
-			waveformSprite.color = CoolUtil.colorFromString(chartEditorSave.data.waveformColor);
-
 		showLastGridButton = new PsychUIButton(btnX, btnY, '', function()
 		{
 			showPreviousSection = !showPreviousSection;
@@ -4723,7 +5090,7 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		var btn:PsychUIButton = new PsychUIButton(btnX, btnY, '  Waveform...', function()
 		{
 			ClientPrefs.toggleVolumeKeys(false);
-			openSubState(new BasePrompt(320, 200, 'Waveform Settings',
+			openSubState(new BasePrompt(480, 300, 'Waveform Settings',
 				function(state:BasePrompt) {
 					upperBox.isMinimized = true;
 					upperBox.bg.visible = false;
@@ -4732,46 +5099,72 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 					btn.cameras = state.cameras;
 					state.add(btn);
 
-					var check:PsychUICheckBox = new PsychUICheckBox(state.bg.x + 40, state.bg.y + 80, 'Enabled', 60);
-					check.onClick = function()
-					{
-						chartEditorSave.data.waveformEnabled = waveformEnabled = check.checked;
-						updateWaveform();
-					};
-					check.cameras = state.cameras;
-					check.checked = waveformEnabled;
-					state.add(check);
+					var labelX:Float = state.bg.x + 30;
+					var colorLabelX:Float = state.bg.x + 235;
+					var inputX:Float = state.bg.x + 330;
+					var rowY:Float = state.bg.y + 70;
 
-					var waveformC:String = '0000FF';
-					if(chartEditorSave.data.waveformColor != null)
-						waveformC = chartEditorSave.data.waveformColor;
-
-					var input:PsychUIInputText = new PsychUIInputText(check.x, check.y + 50, 60, waveformC, 10);
-					input.onChange = function(old:String, cur:String)
+					function addTrack(target:WaveformTarget, label:String, colorLabel:String, colorKey:String, row:Int):PsychUIInputText
 					{
-						chartEditorSave.data.waveformColor = cur;
-						waveformSprite.color = CoolUtil.colorFromString(cur);
+						var y:Float = rowY + row * 30;
+
+						var check:PsychUICheckBox = new PsychUICheckBox(labelX, y, label, 150);
+						check.checked = isWaveformTrackOn(target);
+						check.onClick = function()
+						{
+							setWaveformTrack(target, check.checked);
+							// 旧键同步成「任意一条开着」，方便旧存档/降级兼容
+							chartEditorSave.data.waveformEnabled = waveformInst || waveformPlayer || waveformOpponent;
+							updateWaveform();
+						};
+						check.cameras = state.cameras;
+						state.add(check);
+
+						var colorText:FlxText = new FlxText(colorLabelX, y + 3, 90, colorLabel, 12);
+						colorText.cameras = state.cameras;
+						state.add(colorText);
+
+						var savedColor:String = Reflect.field(chartEditorSave.data, colorKey);
+						if(savedColor == null) savedColor = '';
+
+						var input:PsychUIInputText = new PsychUIInputText(inputX, y, 60, savedColor, 10);
+						input.onChange = function(old:String, cur:String)
+						{
+							Reflect.setField(chartEditorSave.data, colorKey, cur);
+							// 只换颜色，不重绘像素（hex 是一格一格敲的）
+							applyWaveformColors();
+						};
+						input.maxLength = 6;
+						input.filterMode = ONLY_HEXADECIMAL;
+						input.cameras = state.cameras;
+						input.forceCase = UPPER_CASE;
+						state.add(input);
+						return input;
 					}
-					input.maxLength = 6;
-					input.filterMode = ONLY_HEXADECIMAL;
-					input.cameras = state.cameras;
-					input.forceCase = UPPER_CASE;
 
-					var options:Array<WaveformTarget> = [INST, PLAYER, OPPONENT];
-					var radioGrp:PsychUIRadioGroup = new PsychUIRadioGroup(check.x + 120, check.y, ['Instrumental', 'Main Vocals', 'Opponent Vocals']);
-					radioGrp.cameras = state.cameras;
-					radioGrp.onClick = function()
+					addTrack(INST, 'Inst', 'Inst Color:', 'waveformColorInst', 0);
+					var colPlayerInput:PsychUIInputText = addTrack(PLAYER, 'Player', 'Player Color:', 'waveformColorPlayer', 1);
+					var colOppInput:PsychUIInputText = addTrack(OPPONENT, 'Opponent', 'Opp Color:', 'waveformColorOpp', 2);
+
+					var followCheck:PsychUICheckBox = new PsychUICheckBox(labelX, rowY + 98, 'Vocal colors follow character icons', 300);
+					followCheck.onClick = function()
 					{
-						waveformTarget = chartEditorSave.data.waveformTarget = options[radioGrp.checked];
-						updateWaveform();
+						waveformFollowIcons = chartEditorSave.data.waveformFollowIcons = followCheck.checked;
+						applyWaveformColors();
+						// 跟随图标时两条人声的自定义色暂不生效，置灰提示
+						colPlayerInput.alpha = colOppInput.alpha = followCheck.checked ? 0.4 : 1;
 					};
-					radioGrp.checked = options.indexOf(waveformTarget);
-					state.add(radioGrp);
+					followCheck.cameras = state.cameras;
+					followCheck.checked = waveformFollowIcons;
+					state.add(followCheck);
 
-					var txt1:FlxText = new FlxText(input.x, input.y - 15, 80, 'Color (Hex):');
-					txt1.cameras = state.cameras;
-					state.add(txt1);
-					state.add(input);
+					if(waveformFollowIcons)
+						colPlayerInput.alpha = colOppInput.alpha = 0.4;
+
+					var hint:FlxText = new FlxText(labelX, rowY + 130, 420, 'Inst = full grid · Player = left half · Opponent = right half', 12);
+					hint.color = 0xFF9E9E9E;
+					hint.cameras = state.cameras;
+					state.add(hint);
 				}
 			));
 		}, btnWid);
@@ -4991,14 +5384,52 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 					input.screenCenter(X);
 					input.x += 180;
 					input.cameras = state.cameras;
-					input.onChange = function(old:String, cur:String)
-					{
-						chartEditorSave.data.customNextGridColors[1] = cur;
-						changeTheme(CUSTOM);
+						input.onChange = function(old:String, cur:String)
+						{
+							chartEditorSave.data.customNextGridColors[1] = cur;
+							changeTheme(CUSTOM);
+						}
+						state.add(input);
+
+						var audioTitle:FlxText = new FlxText(state.bg.x + 20, btnY + 75, 460, 'Audio Theme (applies to metronome + hitsounds):', 14);
+						audioTitle.cameras = state.cameras;
+						state.add(audioTitle);
+
+						var psychBtn:PsychUIButton = null;
+						var funkinBtn:PsychUIButton = null;
+						function refreshAudioThemeLabels()
+						{
+							psychBtn.text.text = EditorAudioState.isFunkin() ? '  Psych Engine' : '> Psych Engine';
+							funkinBtn.text.text = EditorAudioState.isFunkin() ? '> Funkin V-Slice' : '  Funkin V-Slice';
+						}
+
+						psychBtn = new PsychUIButton(0, btnY + 105, 'Psych Engine', function()
+						{
+							EditorAudioState.setTheme(PSYCH);
+							EditorAudioState.save(chartEditorSave);
+							chartEditorSave.flush();
+							refreshAudioThemeLabels();
+						}, 200);
+						psychBtn.screenCenter(X);
+						psychBtn.x -= 105;
+						psychBtn.cameras = state.cameras;
+						state.add(psychBtn);
+
+						funkinBtn = new PsychUIButton(0, btnY + 105, 'Funkin V-Slice', function()
+						{
+							EditorAudioState.setTheme(FUNKIN);
+							EditorAudioState.save(chartEditorSave);
+							chartEditorSave.flush();
+							refreshAudioThemeLabels();
+						}, 200);
+						funkinBtn.screenCenter(X);
+						funkinBtn.x += 105;
+						funkinBtn.cameras = state.cameras;
+						state.add(funkinBtn);
+
+						refreshAudioThemeLabels();
 					}
-					state.add(input);
-				}
-			));
+				));
 		}, btnWid);
 		btn.text.alignment = LEFT;
 		tab_group.add(btn);
@@ -5059,10 +5490,24 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 			PlayState.SONG.events.push(event.songData);
 	}
 
-	function saveChart(canQuickSave:Bool = true)
+	function saveChart(canQuickSave:Bool = true, legacy:Bool = false)
 	{
 		updateChartData();
-		var chartData:String = PsychJsonPrinter.print(chartDataForSave(), ['sectionNotes', 'events']);
+		var chartData:String;
+		if(legacy)
+		{
+			// Legacy（0.7.x）输出：lane 转回"相对 + mustHitSection"语义、去掉 format 字段，
+			// 并按老引擎的习惯套一层 {"song": {...}}（parseJSON 靠包裹层认出老格式）。
+			// 深拷贝一份再改，不能动编辑器里那份 psych_v1 数据。
+			var legacySong:Dynamic = Json.parse(Json.stringify(PlayState.SONG));
+			Song.convertNoteLanesToLegacy(legacySong, GRID_COLUMNS_PER_PLAYER);
+			if(Reflect.hasField(legacySong, 'format')) Reflect.deleteField(legacySong, 'format');
+			chartData = PsychJsonPrinter.print({song: legacySong}, ['sectionNotes', 'events']);
+		}
+		else
+		{
+			chartData = PsychJsonPrinter.print(chartDataForSave(), ['sectionNotes', 'events']);
+		}
 		if(canQuickSave && Song.chartPath != null)
 		{
 			#if mobile
@@ -5297,6 +5742,10 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 
 	override function destroy()
 	{
+		// 恢复成设置里的值，不要无条件置 true —— 用户可能本来就把 FPS 显示关着
+		if (Main.fpsVar != null)
+			Main.fpsVar.visible = ClientPrefs.data.showFPS;
+
 		general.objects.screen.MouseEffect.leaveEditor();
 		Note.globalRgbShaders = [];
 		games.backend.NoteTypesConfig.clearNoteTypesData();
@@ -5386,6 +5835,437 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		}
 	}
 
+	// ============================================================
+	// 谱面导入 / 导出（自 Frozen Engine 谱面编辑器移植）
+	// ============================================================
+
+	function openChartImportDialog(filePath:String)
+	{
+		var info:ChartImportInfo = null;
+		try
+		{
+			info = ChartConverter.probe(filePath);
+		}
+		catch(e:Dynamic)
+		{
+			showOutput('Error: ${Std.string(e)}', true);
+			return;
+		}
+
+		ClientPrefs.toggleVolumeKeys(false);
+		var dialog:ChartImportDialog = new ChartImportDialog(ChartImportDialog.MODE_IMPORT, info.keys, info.keys, info.diffs, info.formatLabel,
+			info.format, info.title, info.midiParts);
+		dialog.onConfirm = function(opts:ChartConvertOptions)
+		{
+			performChartImport(filePath, opts.diff, opts.convertKeys ? opts.targetKeys : info.keys, opts.action, opts.extractAudio,
+				opts.midiParts, opts.midiLaneMode, opts.funkinKeys);
+		};
+		dialog.onCancel = function()
+		{
+			showOutput('Chart import cancelled');
+		};
+		openSubState(dialog);
+	}
+
+	/**
+	 * 统一谱面导入（.sm/.ssc/.osu/.osz/.qua/.qp/.mid/.mc → SwagSong）
+	 * ACTION_LOAD 直接载入编辑器；ACTION_SAVE 先存转换后的 Psych JSON 再询问是否载入
+	 * @param extractAudio 仅 .osz 有效：保存时把包内音频一起落到输出目录
+	 * @param midiPartIds 仅 MIDI：选中的声部 id（null = 优先级最高的那一条）
+	 * @param midiLaneMode 仅 MIDI：音高 → 轨道映射
+	 * @param funkinKeys true = 转成 FNF 4K+4K 双人布局（每侧 4 轨）
+	 */
+	function performChartImport(filePath:String, diff:String, targetKeys:Int, action:Int, extractAudio:Bool = false,
+			?midiPartIds:Array<Int>, midiLaneMode:String = 'range', funkinKeys:Bool = false)
+	{
+		try
+		{
+			var loadedChart:SwagSong = ChartConverter.importChart(filePath, diff, targetKeys, midiPartIds, midiLaneMode, funkinKeys);
+			if(loadedChart == null || !Reflect.hasField(loadedChart, 'song'))
+			{
+				showOutput('Error: Unable to read chart file', true);
+				return;
+			}
+
+			// 转换产物按 psych_v1 绝对 lane 构造；先对齐全局状态，
+			// 免得 loadChart 的归一化把它当 legacy 谱再转一遍（会按 mustHitSection 重排）
+			Song.chartEngineVersion = 'Pe-1.0.4';
+			Song.detectedFormat = 'Pe-1.0.x';
+			Song.chartLaneSemantics = 'absolute';
+
+			if(action == ChartImportDialog.ACTION_SAVE)
+			{
+				// 保存转换后的 Psych JSON（可选继续载入编辑器）
+				fileDialog.openDirectory('Save Converted Psych JSON', function()
+				{
+					var path:String = fileDialog.path.replace('\\', '/');
+					if(!path.endsWith('/')) path += '/';
+
+					var chartName:String = Paths.formatToSongPath(loadedChart.song);
+					if(chartName == null || chartName.length == 0) chartName = 'converted';
+					var savePath:String = path + chartName + '.json';
+					var saveData:String = PsychJsonPrinter.print(loadedChart, ['sectionNotes', 'events']);
+
+					overwriteCheck(savePath, chartName + '.json', saveData, function()
+					{
+						// .osz 里的音频一起落地，省得用户再去解包（失败不影响谱面本身）
+						var audioPath:String = extractAudio ? extractOszAudio(filePath, path) : null;
+						if(audioPath != null)
+							showOutput('Audio extracted to: $audioPath');
+
+						// 所有格式统一：谱面自带音频声明行就按声明定位；保存目标是引擎管理目录时
+						// 可信任同目录音频，其余（下载目录混着多首歌）一律要求手动选，不按名字猜。
+						var wizard:ChartAudioImportWizard = new ChartAudioImportWizard();
+						wizard.importVocals = true; // 要不要人声由玩家在向导里决定，不看谱面 needsVoices
+						wizard.allowFolderScan = isManagedChartDirectory(path);
+						// 谱面就写在这个目录里，同名音轨视为这张谱面的，允许替换
+						wizard.overwrite = true;
+						// osz 的解包音频即包内 .osu 声明的音轨落地结果，和 .osu 的 AudioFilename 同等对待。
+						var declared:String = getDeclaredAudio(filePath);
+						wizard.declaredAudioPath = (declared == null) ? audioPath : declared;
+						applyAudioWizardPostfixes(wizard, loadedChart);
+						wizard.start(path, function(res:ChartAudioImportResult)
+						{
+							openSubState(new BasePrompt(400, 150, 'Import Complete', function(state:BasePrompt)
+							{
+								var promptBtnY:Float = state.bg.y + state.bg.height - 70;
+
+								var yesBtn:PsychUIButton = new PsychUIButton(0, promptBtnY, 'Yes, load to editor', function()
+								{
+									state.close();
+
+									var proceed:Void->Void = function()
+									{
+										loadChart(loadedChart);
+										Paths.chartInstPath = res.instPath;
+										Paths.chartAudioDir = path;
+										applyWizardAudioPaths(res);
+										Song.chartPath = savePath;
+										reloadNotesDropdowns();
+										prepareReload();
+										showOutput('Chart loaded from: ' + savePath
+											+ (res.anyImported ? ' (audio imported)' : (res.hasInst ? ' (audio detected)' : ' (no audio)'))
+											+ audioWizardSuffix(res));
+									};
+
+									var afterWarn:Void->Void = function()
+									{
+										if (!ignoreProgressCheckBox.checked)
+											openSubState(new Prompt('Warning: Any unsaved progress\nwill be lost.', proceed));
+										else
+											proceed();
+									};
+									loadChartOrWarnNoInst(loadedChart, res, afterWarn);
+								});
+								yesBtn.normalStyle.bgColor = FlxColor.GREEN;
+								yesBtn.normalStyle.textColor = FlxColor.WHITE;
+								yesBtn.cameras = state.cameras;
+								yesBtn.screenCenter(X);
+								yesBtn.x -= 100;
+								state.add(yesBtn);
+
+								var noBtn:PsychUIButton = new PsychUIButton(0, promptBtnY, 'No, just save', function()
+								{
+									state.close();
+									showOutput('Chart converted and saved successfully: ' + savePath
+										+ (res.anyImported ? ' (audio imported)' : '') + audioWizardSuffix(res));
+								});
+								noBtn.cameras = state.cameras;
+								noBtn.screenCenter(X);
+								noBtn.x += 100;
+								state.add(noBtn);
+
+								var infoTxt:FlxText = new FlxText(0, state.bg.y + 60, state.bg.width,
+									'Chart saved successfully!\nWould you like to load it into the editor?', 18);
+								infoTxt.setFormat(null, 18, FlxColor.WHITE, CENTER);
+								infoTxt.cameras = state.cameras;
+								state.add(infoTxt);
+							}));
+						});
+					}, true);
+				});
+			}
+			else
+			{
+				var func:Void->Void = function()
+				{
+					// 所有格式统一走音频向导，只对缺 Inst 弹警告；不按谱面格式特化。
+					// 声明了音频行就按声明定位；管理目录信任同目录音频，外部目录一律手动导入。
+					var srcDir:String = filePath.substring(0, filePath.lastIndexOf('/') + 1);
+					var wizard:ChartAudioImportWizard = new ChartAudioImportWizard();
+					wizard.importVocals = true;
+					wizard.allowFolderScan = isManagedChartDirectory(filePath);
+					wizard.declaredAudioPath = getDeclaredAudio(filePath);
+					applyAudioWizardPostfixes(wizard, loadedChart);
+					wizard.start(srcDir, function(res:ChartAudioImportResult)
+					{
+						var proceed:Void->Void = function()
+						{
+							loadChart(loadedChart);
+							Paths.chartInstPath = res.instPath;
+							Paths.chartAudioDir = srcDir;
+							applyWizardAudioPaths(res);
+							Song.chartPath = null;
+							reloadNotesDropdowns();
+							prepareReload();
+							showOutput('${targetKeys}K chart loaded from: ' + filePath
+								+ (res.anyImported ? ' (audio imported)' : (res.hasInst ? ' (audio detected)' : ' (no audio)'))
+								+ audioWizardSuffix(res));
+						};
+						loadChartOrWarnNoInst(loadedChart, res, proceed);
+					});
+				};
+
+				if (!ignoreProgressCheckBox.checked)
+					openSubState(new Prompt('Warning: Any unsaved progress\nwill be lost.', func));
+				else
+					func();
+			}
+		}
+		catch(e:Dynamic)
+		{
+			showOutput('Error: ${Std.string(e)}', true);
+			trace(e);
+		}
+	}
+
+	function extractOszAudio(oszPath:String, targetDir:String):Null<String>
+	{
+		var result:ExtractResult = OsuArchiveExtractor.extract(oszPath);
+		if(result == null) return null;
+
+		var saved:Null<String> = null;
+		try
+		{
+			if(result.audioPath != null)
+			{
+				var ext:String = result.audioPath.substr(result.audioPath.lastIndexOf('.'));
+				var targetPath:String = targetDir + 'inst' + ext;
+				if(!FileSystem.exists(targetPath)) File.copy(result.audioPath, targetPath);
+				saved = targetPath;
+			}
+		}
+		catch(e:Dynamic)
+		{
+			trace('OSZ audio copy failed: $e');
+		}
+		OsuArchiveExtractor.cleanup(result.tempDir);
+		return saved;
+	}
+
+	/**
+	 * 执行谱面导出（.sm / .ssc / .osu / .qua），写到用户选的目录
+	 * @param diffName 写入文件的难度名
+	 */
+	function performChartExport(format:String, diffName:String = 'Challenge'):Void
+	{
+		fileDialog.openDirectory('Save Chart File', function()
+		{
+			try
+			{
+				var path:String = fileDialog.path.replace('\\', '/');
+				if(!path.endsWith('/')) path += '/';
+
+				var content:String = ChartConverter.exportChart(PlayState.SONG, format, diffName);
+				var fileName:String = Paths.formatToSongPath(PlayState.SONG.song) + '.' + format;
+				var savePath:String = path + fileName;
+
+				overwriteCheck(savePath, fileName, content, function()
+				{
+					showOutput('${format.toUpperCase()} file saved successfully: $savePath');
+				});
+			}
+			catch(e:Dynamic)
+			{
+				showOutput('Error: ${Std.string(e)}', true);
+			}
+		});
+	}
+
+	/**
+	 * 引擎管理的谱面目录（mods、assets/songs）：音频与谱面同放的惯用位置，
+	 * 可以信任目录里的通用名音频，不必强制手动导入。判据是路径类别，与谱面格式、歌名无关。
+	 */
+	function isManagedChartDirectory(path:String):Bool
+	{
+		var p:String = (path == null ? '' : path).replace('\\', '/').toLowerCase();
+		if (p.startsWith('mods/') || p.indexOf('/mods/') >= 0) return true;
+		if (p.startsWith('assets/songs/') || p.indexOf('/assets/songs/') >= 0) return true;
+		if (p.startsWith('songs/') || p.indexOf('/songs/') >= 0) return true;
+		return false;
+	}
+
+	/**
+	 * 读谱面自己声明的音轨文件，返回绝对路径；谱面没有声明行或声明文件不存在时返回 null。
+	 * 目前实现的是 osu 的 AudioFilename 字段；这属于「格式自带音频声明」的通用判据，
+	 * 与谱面来源目录无关 —— 有声明行就按它定位，不按通用名猜。
+	 */
+	function getDeclaredAudio(chartPath:String):Null<String>
+	{
+		#if sys
+		var norm:String = (chartPath == null ? '' : chartPath).replace('\\', '/');
+		if (!norm.toLowerCase().endsWith('.osu') || !FileSystem.exists(norm)) return null;
+		try
+		{
+			for (line in File.getContent(norm).split('\n'))
+			{
+				var trimmed:String = StringTools.trim(line);
+				if (trimmed.toLowerCase().indexOf('audiofilename:') != 0) continue;
+				var value:String = StringTools.trim(trimmed.substr(trimmed.indexOf(':') + 1));
+				if (value.length < 1) return null;
+				value = value.replace('\\', '/');
+				var slash:Int = value.lastIndexOf('/');
+				if (slash >= 0) value = value.substr(slash + 1);
+				if (value.length < 1) return null;
+				var full:String = norm.substring(0, norm.lastIndexOf('/') + 1) + value;
+				return FileSystem.exists(full) ? full : null;
+			}
+		}
+		catch (e:Dynamic)
+		{
+			trace('[osu] AudioFilename read failed: $e');
+		}
+		#end
+		return null;
+	}
+
+	/**
+	 * 缺 Inst 时谱面会在第一个 section 截断（Conductor 没有音轨不推进）。
+	 * 有 Inst 直接 proceed()；否则弹三按钮警告：手动选择音轨 / 导出谱面 JSON / 取消打开。
+	 * @param loadedChart 待载入的谱面（导出用）
+	 * @param res 音频向导结果，用 hasInst 判断
+	 * @param proceed 真正载入编辑器的闭包（loadChart → 回填音频挂点 → prepareReload…）
+	 */
+	function loadChartOrWarnNoInst(loadedChart:SwagSong, res:ChartAudioImportResult, proceed:Void->Void)
+	{
+		if (res.hasInst)
+		{
+			proceed();
+			return;
+		}
+
+		openSubState(new BasePrompt(640, 210,
+			'No instrumental (Inst) was selected.\nWithout it the chart stops at the first section.\n\nSelect an audio file, export the chart as JSON, or cancel?',
+			function(state:BasePrompt)
+			{
+				var btnY:Float = state.bg.y + state.bg.height - 60;
+
+				// 手动选择音轨：不覆盖目录里已有的 inst.*，靠 Paths.chartInstPath 直接指向选中的文件
+				var selectBtn:PsychUIButton = new PsychUIButton(0, btnY, 'Select Audio', function()
+				{
+					state.close();
+					if (!fileDialog.completed) return;
+					fileDialog.open(null, 'Select Instrumental (Inst)', [new FileFilter('Audio (ogg/mp3)', '*.ogg;*.mp3')],
+						function()
+						{
+							var src:String = fileDialog.path.replace('\\', '/');
+							if (src.length < 1) return;
+							var ext:String = src.toLowerCase().endsWith('.mp3') ? '.mp3' : '.ogg';
+							var dir:String = (res.targetDir != null && res.targetDir.length > 0)
+								? res.targetDir
+								: ((Paths.chartAudioDir != null ? Paths.chartAudioDir : '') + '/');
+							var path:String = dir + (dir.endsWith('/') ? '' : '/') + 'selected-inst' + ext;
+							try
+							{
+								File.copy(src, path);
+							}
+							catch (e:Dynamic)
+							{
+								showOutput('Error importing audio: $e', true);
+								return;
+							}
+							res.instPath = path;
+							res.hasInst = true;
+							res.anyImported = true;
+							proceed();
+						},
+						function() showOutput('Open cancelled: no instrumental selected.'),
+						function() showOutput('Error reading audio file.', true)
+					);
+				});
+				selectBtn.normalStyle.bgColor = FlxColor.GREEN;
+				selectBtn.normalStyle.textColor = FlxColor.WHITE;
+				selectBtn.cameras = state.cameras;
+				selectBtn.screenCenter(X);
+				selectBtn.x -= 190;
+				state.add(selectBtn);
+
+				// 导出谱面 JSON
+				var exportBtn:PsychUIButton = new PsychUIButton(0, btnY, 'Export Chart JSON', function()
+				{
+					state.close();
+					if (!fileDialog.completed) return;
+					var chartData:String = PsychJsonPrinter.print(loadedChart, ['sectionNotes', 'events']);
+					var chartName:String = Paths.formatToSongPath(loadedChart.song) + '.json';
+					fileDialog.save(chartName, chartData,
+						function() showOutput('Chart exported to: ${fileDialog.path}'),
+						null,
+						function() showOutput('Error exporting chart!', true));
+				});
+				exportBtn.normalStyle.bgColor = FlxColor.GREEN;
+				exportBtn.normalStyle.textColor = FlxColor.WHITE;
+				exportBtn.cameras = state.cameras;
+				exportBtn.screenCenter(X);
+				state.add(exportBtn);
+
+				// 取消打开
+				var cancelBtn:PsychUIButton = new PsychUIButton(0, btnY, 'Cancel', function()
+				{
+					state.close();
+					showOutput('Open cancelled: no instrumental selected.');
+				});
+				cancelBtn.normalStyle.bgColor = FlxColor.RED;
+				cancelBtn.normalStyle.textColor = FlxColor.WHITE;
+				cancelBtn.cameras = state.cameras;
+				cancelBtn.screenCenter(X);
+				cancelBtn.x += 190;
+				state.add(cancelBtn);
+			}));
+	}
+
+	/** 人声 postfix 必须与角色 vocals_file 对齐，否则 loadMusic 找不到刚导入的 voices-* */
+	function applyAudioWizardPostfixes(wizard:ChartAudioImportWizard, chart:SwagSong):Void
+	{
+		wizard.playerPostfix = vocalsPostfixFor(chart, 1, wizard.playerPostfix);
+		wizard.opponentPostfix = vocalsPostfixFor(chart, 2, wizard.opponentPostfix);
+	}
+
+	/**
+	 * 把向导落地的人声登记成显式路径。必须在 loadChart() 之后调用（loadChart 会清空这些覆盖项）。
+	 * 外部目录里同名槽位被别的歌占着时，向导会把人声存成 *-imported.*，只有靠这里指过去才播得到。
+	 * 键必须用向导当时那把（= 落地文件名里的 postfix），不能事后重算。
+	 */
+	function applyWizardAudioPaths(res:ChartAudioImportResult):Void
+	{
+		if (res == null) return;
+		Paths.chartVocalsPaths.clear();
+		if (res.playerVocalPath != null && res.playerPostfix != null)
+			Paths.chartVocalsPaths.set(res.playerPostfix.toLowerCase(), res.playerVocalPath);
+		if (res.opponentVocalPath != null && res.opponentPostfix != null)
+			Paths.chartVocalsPaths.set(res.opponentPostfix.toLowerCase(), res.opponentVocalPath);
+
+		// 玩家真的导了人声 → 谱面按「有人声」算，不然 loadMusic 会跳过人声轨、白导
+		if ((res.playerVocalPath != null || res.opponentVocalPath != null) && PlayState.SONG != null)
+			PlayState.SONG.needsVoices = true;
+	}
+
+	function vocalsPostfixFor(chart:SwagSong, playerIndex:Int, fallback:String):String
+	{
+		if (chart == null) return fallback;
+		var charName:String = Reflect.field(chart, 'player$playerIndex');
+		if (charName == null || charName.length < 1) return fallback;
+		var data:CharacterFile = loadCharacterFile(charName);
+		if (data != null && data.vocals_file != null && data.vocals_file.length > 0) return data.vocals_file;
+		return fallback;
+	}
+
+	/** 向导留下的提示（替换/沿用已有文件、格式不支持、复制失败）拼进同一行输出。 */
+	function audioWizardSuffix(res:ChartAudioImportResult):String
+	{
+		if (res == null || res.warnings == null || res.warnings.length < 1) return '';
+		return ' [' + res.warnings.join('; ') + ']';
+	}
+
 	// Undo/Redo stuff
 	var undoActions:Array<UndoStruct> = [];
 	var currentUndo:Int = 0;
@@ -5453,6 +6333,15 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 
 			case KEY_COUNT:
 				if (!changeKeyCount(action.data.old)) return;
+
+			case CHANGE_NOTE_DATA:
+				for(i in 0...action.data.notes.length)
+					if(action.data.notes[i] != null)
+					{
+						action.data.notes[i].changeNoteData(action.data.oldData[i]);
+						positionNoteXByData(action.data.notes[i]);
+					}
+				softReloadNotes(true);
 		}
 		showOutput('Undo #${currentUndo+1}: ${action.action}');
 		FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
@@ -5486,6 +6375,15 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 				selectedNotes = action.data.current;
 				if(lockedEvents) selectedNotes = selectedNotes.filter((note:MetaNote) -> !note.isEvent);
 				onSelectNote();
+
+			case CHANGE_NOTE_DATA:
+				for(i in 0...action.data.notes.length)
+					if(action.data.notes[i] != null)
+					{
+						action.data.notes[i].changeNoteData(action.data.newData[i]);
+						positionNoteXByData(action.data.notes[i]);
+					}
+				softReloadNotes(true);
 
 			case KEY_COUNT:
 				if (!changeKeyCount(action.data.current))
@@ -5586,74 +6484,215 @@ class Psych104ChartingState extends MusicBeatState implements PsychUIEventHandle
 		}
 	}
 
-	// Ported from the old chart editor
-	var wavData:Array<Array<Array<Float>>> = [[[0], [0]], [[0], [0]]];
-	function updateWaveform() {
-		#if (lime_cffi && !macro)
-		if(curSec < 0 || curSec >= cachedSectionTimes.length || !waveformEnabled)
+	function loadWaveformPrefs():Void
+	{
+		var legacyColor:String = chartEditorSave.data.waveformColor;
+		if(legacyColor == null || legacyColor.length < 6) legacyColor = '0000FF';
+
+		if(chartEditorSave.data.waveformColorInst == null) chartEditorSave.data.waveformColorInst = legacyColor;
+		if(chartEditorSave.data.waveformColorPlayer == null) chartEditorSave.data.waveformColorPlayer = legacyColor;
+		if(chartEditorSave.data.waveformColorOpp == null) chartEditorSave.data.waveformColorOpp = '8B0000';
+
+		if(chartEditorSave.data.waveformFollowIcons != null)
+			waveformFollowIcons = chartEditorSave.data.waveformFollowIcons;
+
+		var hasNewFlags:Bool = chartEditorSave.data.waveformShowInst != null
+			|| chartEditorSave.data.waveformShowPlayer != null
+			|| chartEditorSave.data.waveformShowOpp != null;
+		if(hasNewFlags)
 		{
-			waveformSprite.visible = false;
+			waveformInst = chartEditorSave.data.waveformShowInst == true;
+			waveformPlayer = chartEditorSave.data.waveformShowPlayer == true;
+			waveformOpponent = chartEditorSave.data.waveformShowOpp == true;
+		}
+		else if(chartEditorSave.data.waveformEnabled == true)
+		{
+			// 旧单轨存档迁移：waveformTarget 升级成「任意一条开着」，方便老存档/降级兼容
+			var legacyTarget:String = chartEditorSave.data.waveformTarget;
+			if(legacyTarget == 'voc') waveformPlayer = true;
+			else if(legacyTarget == 'opp') waveformOpponent = true;
+			else waveformInst = true;
+		}
+	}
+
+	function isWaveformTrackOn(t:WaveformTarget):Bool
+	{
+		return switch(t)
+		{
+			case INST: waveformInst;
+			case PLAYER: waveformPlayer;
+			case OPPONENT: waveformOpponent;
+		}
+	}
+
+	function setWaveformTrack(t:WaveformTarget, on:Bool):Void
+	{
+		switch(t)
+		{
+			case INST:
+				waveformInst = on;
+				chartEditorSave.data.waveformShowInst = on;
+			case PLAYER:
+				waveformPlayer = on;
+				chartEditorSave.data.waveformShowPlayer = on;
+			case OPPONENT:
+				waveformOpponent = on;
+				chartEditorSave.data.waveformShowOpp = on;
+		}
+	}
+
+	/** Inst 只用自己的自定义色；人声在「跟随图标」时取角色头像主色，太贴近网格底色就调明度保色相。 */
+	function waveformColorFor(t:WaveformTarget):Int
+	{
+		var customKey:String = switch(t)
+		{
+			case INST: 'waveformColorInst';
+			case PLAYER: 'waveformColorPlayer';
+			case OPPONENT: 'waveformColorOpp';
+		};
+		var custom:String = Reflect.field(chartEditorSave.data, customKey);
+		if(custom == null || custom.length < 6) custom = (t == OPPONENT ? '8B0000' : '0000FF');
+		var customColor:FlxColor = CoolUtil.colorFromString(custom);
+
+		if(t == INST || !waveformFollowIcons || icons == null) return customColor;
+
+		var iconIndex:Int = (t == PLAYER ? 0 : 1);
+		if(icons.length <= iconIndex || icons[iconIndex] == null) return customColor;
+		return ensureWaveformContrast(icons[iconIndex].getDominantColor());
+	}
+
+	function ensureWaveformContrast(color:Int):Int
+	{
+		var fg:FlxColor = FlxColor.fromInt(color);
+		var bg:FlxColor = (gridColors != null && gridColors.length > 0) ? gridColors[0] : 0xFFDFDFDF;
+		if(Math.abs(fg.brightness - bg.brightness) >= 0.22) return color;
+		return bg.brightness > 0.5 ? fg.getDarkened(0.35) : fg.getLightened(0.35);
+	}
+
+	/** 只换颜色，不重绘像素（颜色输入是逐字符敲的） */
+	function applyWaveformColors():Void
+	{
+		if(waveformSprite == null) return;
+		waveformSpriteInst.color = waveformColorFor(INST);
+		waveformSprite.color = waveformColorFor(PLAYER);
+		waveformSpriteOpp.color = waveformColorFor(OPPONENT);
+	}
+
+	function hideWaveforms():Void
+	{
+		if(waveformSprite == null) return;
+		waveformSprite.visible = waveformSpriteOpp.visible = waveformSpriteInst.visible = false;
+	}
+
+	function getSoundForTarget(t:WaveformTarget):FlxSound
+	{
+		return switch(t)
+		{
+			case INST: FlxG.sound.music;
+			case PLAYER: vocals;
+			case OPPONENT: opponentVocals;
+		}
+	}
+
+	function sampleWaveform(t:WaveformTarget):Array<Array<Array<Float>>>
+	{
+		if(curSec < 0 || curSec + 1 >= cachedSectionTimes.length) return [[[0], [0]], [[0], [0]]];
+		var key:String = t + '|' + curSec + '|' + audioGeneration;
+		var cached:Array<Array<Array<Float>>> = waveformCache.get(key);
+		if(cached != null) return cached;
+
+		var result:Array<Array<Array<Float>>> = [[[0], [0]], [[0], [0]]];
+		var sound:FlxSound = getSoundForTarget(t);
+		@:privateAccess
+		if(sound != null && sound._sound != null && sound._sound.__buffer != null)
+		{
+			var bytes:Bytes = sound._sound.__buffer.data.toBytes();
+			var fresh:Array<Array<Array<Float>>> = [[[0], [0]], [[0], [0]]];
+			result = waveformData(sound._sound.__buffer, bytes, cachedSectionTimes[curSec] - Conductor.offset, cachedSectionTimes[curSec+1] - Conductor.offset, 1, fresh, Std.int(gridBg.height));
+		}
+		waveformCache.set(key, result);
+		return result;
+	}
+
+	// 波形像素直接画白色，染色交给 sprite.color（三条各自上色）
+	function drawWaveformInto(sprite:FlxSprite, data:Array<Array<Array<Float>>>, centerX:Float, width:Int, height:Int)
+	{
+		if(Std.int(sprite.width) != width || Std.int(sprite.height) != height)
+		{
+			if(sprite.pixels != null)
+			{
+				sprite.pixels.dispose();
+				sprite.pixels.disposeImage();
+			}
+			// unique 必须 true：makeGraphic 默认按「尺寸+颜色」共用 FlxGraphic，
+			// Player/Opponent 两条同宽同色会拿到同一张位图，后画的那条会覆盖掉前一条
+			sprite.makeGraphic(width, height, 0x00FFFFFF, true);
+		}
+		sprite.pixels.fillRect(new Rectangle(0, 0, width, height), 0x00FFFFFF);
+
+		var gSize:Int = Std.int(GRID_SIZE * 8);
+		var hSize:Float = gSize / 2;
+		var lminArr:Array<Float> = data[0][0];
+		var lmaxArr:Array<Float> = data[0][1];
+		var rminArr:Array<Float> = data[1][0];
+		var rmaxArr:Array<Float> = data[1][1];
+		var length:Int = Std.int(Math.max(Math.max(lminArr.length, lmaxArr.length), Math.max(rminArr.length, rmaxArr.length)));
+		for(index in 0...length)
+		{
+			var lmin:Float = FlxMath.bound((index < lminArr.length ? lminArr[index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
+			var lmax:Float = FlxMath.bound((index < lmaxArr.length ? lmaxArr[index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
+			var rmin:Float = FlxMath.bound((index < rminArr.length ? rminArr[index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
+			var rmax:Float = FlxMath.bound((index < rmaxArr.length ? rmaxArr[index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
+			var leftX:Float = centerX - (lmin + rmin);
+			var leftW:Float = (lmin + rmin) + (lmax + rmax);
+			if(leftW > 0)
+				sprite.pixels.fillRect(new Rectangle(leftX, index, leftW, 1), FlxColor.WHITE);
+		}
+	}
+
+	function updateWaveform()
+	{
+		#if (lime_cffi && !macro)
+		if(curSec < 0 || curSec + 1 >= cachedSectionTimes.length || !(waveformInst || waveformPlayer || waveformOpponent))
+		{
+			hideWaveforms();
 			return;
 		}
 
-		waveformSprite.visible = true;
-		waveformSprite.y = gridBg.y;
+		// 固定位置：Inst 整条居中垫底，Player 占左半（玩家列），Opponent 占右半（对手列）
 		var width:Int = Std.int(GRID_SIZE * GRID_COLUMNS_PER_PLAYER * GRID_PLAYERS);
 		var height:Int = Std.int(gridBg.height);
-		if(Std.int(waveformSprite.height) != height && waveformSprite.pixels != null)
+		var halfW:Int = Std.int(width / 2);
+		var oppW:Int = width - halfW;
+		var baseX:Float = gridBg.x + (SHOW_EVENT_COLUMN ? GRID_SIZE : 0);
+
+		hideWaveforms();
+		waveformSpriteInst.x = waveformSprite.x = baseX;
+		waveformSpriteOpp.x = baseX + halfW;
+		waveformSpriteInst.y = waveformSprite.y = waveformSpriteOpp.y = gridBg.y;
+		// 有人声同屏时 Inst 退成背景；只剩 Inst 时保持原亮度，避免看着发灰
+		waveformSpriteInst.alpha = (waveformPlayer || waveformOpponent) ? 0.45 : 1;
+		waveformSprite.alpha = waveformSpriteOpp.alpha = 1;
+
+		applyWaveformColors();
+
+		if(waveformInst)
 		{
-			waveformSprite.pixels.dispose();
-			waveformSprite.pixels.disposeImage();
-			waveformSprite.makeGraphic(width, height, 0x00FFFFFF);
+			waveformSpriteInst.visible = true;
+			drawWaveformInto(waveformSpriteInst, sampleWaveform(INST), width / 2, width, height);
 		}
-		waveformSprite.pixels.fillRect(new Rectangle(0, 0, width, height), 0x00FFFFFF);
-
-		wavData[0][0].resize(0);
-		wavData[0][1].resize(0);
-		wavData[1][0].resize(0);
-		wavData[1][1].resize(0);
-
-		var sound:FlxSound = switch(waveformTarget)
+		if(waveformPlayer)
 		{
-			case INST:
-				FlxG.sound.music;
-			case PLAYER:
-				vocals;
-			case OPPONENT:
-				opponentVocals;
-			default:
-				null;
+			waveformSprite.visible = true;
+			drawWaveformInto(waveformSprite, sampleWaveform(PLAYER), halfW / 2, halfW, height);
 		}
-		
-		@:privateAccess
-		if (sound != null && sound._sound != null && sound._sound.__buffer != null)
+		if(waveformOpponent)
 		{
-			var bytes:Bytes = sound._sound.__buffer.data.toBytes();
-			wavData = waveformData(sound._sound.__buffer, bytes, cachedSectionTimes[curSec] - Conductor.offset, cachedSectionTimes[curSec+1] - Conductor.offset, 1, wavData, height);
-		}
-
-		// Draws
-		var gSize:Int = Std.int(GRID_SIZE * 8);
-		var hSize:Int = Std.int(gSize / 2);
-		var size:Float = 1;
-
-		var leftLength:Int = (wavData[0][0].length > wavData[0][1].length ? wavData[0][0].length : wavData[0][1].length);
-		var rightLength:Int = (wavData[1][0].length > wavData[1][1].length ? wavData[1][0].length : wavData[1][1].length);
-
-		var length:Int = leftLength > rightLength ? leftLength : rightLength;
-
-		for (index in 0...length)
-		{
-			var lmin:Float = FlxMath.bound(((index < wavData[0][0].length && index >= 0) ? wavData[0][0][index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
-			var lmax:Float = FlxMath.bound(((index < wavData[0][1].length && index >= 0) ? wavData[0][1][index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
-
-			var rmin:Float = FlxMath.bound(((index < wavData[1][0].length && index >= 0) ? wavData[1][0][index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
-			var rmax:Float = FlxMath.bound(((index < wavData[1][1].length && index >= 0) ? wavData[1][1][index] : 0) * (gSize / 1.12), -hSize, hSize) / 2;
-
-			waveformSprite.pixels.fillRect(new Rectangle(hSize - (lmin + rmin), index * size, (lmin + rmin) + (lmax + rmax), size), FlxColor.WHITE);
+			waveformSpriteOpp.visible = true;
+			drawWaveformInto(waveformSpriteOpp, sampleWaveform(OPPONENT), oppW / 2, oppW, height);
 		}
 		#else
-		waveformSprite.visible = false;
+		hideWaveforms();
 		#end
 	}
 

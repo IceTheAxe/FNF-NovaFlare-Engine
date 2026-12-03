@@ -1,0 +1,83 @@
+name: Build All
+
+on:
+  # 2026-11-20 起 push 触发移交给 MobileBuild.yml（日常 push 只快速验证移动端，
+  # 全平台矩阵 7 个 runner 每次都跑太重）；本文件退为 PR / 手动触发。
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      dependencies_to_update:
+        description: '输入 "all" 强制重装所有 haxelib；也可指定单个/多个库(e.g. "lime openfl flixel")；留空则完全走缓存'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    # 注意：这里不能有 runs-on。job 调的是 uses:（reusable workflow），
+    # runner 由 build.yml 内部的 `runs-on: ${{ inputs.os }}` 决定，
+    # 平台只通过 matrix 传进去。reusable workflow job 的键白名单里没有 runs-on /
+    # continue-on-error / steps / container —— 写上去 GitHub 会报
+    # "Invalid workflow file / Unexpected value 'uses'"。
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            buildArgs: windows
+            artifactName: ci-windows-x86_64
+            artifactPath: export\release\windows\bin\*
+
+          - name: Linux
+            os: ubuntu-latest
+            buildArgs: linux
+            artifactName: ci-linux-x86_64
+            artifactPath: export/release/linux/bin/*
+
+          - name: Linux ARM64
+            os: ubuntu-latest
+            buildArgs: linux -arm64 -D HXCPP_ARM64
+            artifactName: ci-linux-arm64
+            artifactPath: export/release/linux/bin/*
+
+          - name: macOS ARM64
+            os: macos-latest
+            buildArgs: mac -arm64 -D HXCPP_ARM64
+            artifactName: ci-macos-arm64
+            artifactPath: export/release/macos/bin/*
+
+          - name: macOS x86_64
+            os: macos-26
+            buildArgs: mac -64 -D HXCPP_M64
+            artifactName: ci-macos-x86_64
+            artifactPath: export/release/macos/bin/*
+
+          - name: Android
+            os: macos-latest
+            buildArgs: android
+            artifactName: ci-android-arm64
+            artifactPath: export/release/android/bin/app/build/outputs/apk/release/*.apk
+
+          - name: iOS
+            os: macos-latest
+            buildArgs: ios -arm64 -nosign
+            artifactName: ci-ios-arm64
+            artifactPath: export/release/ios/build/Release-iphoneos/*.ipa
+    uses: ./.github/workflows/build.yml
+    with:
+      name: ${{ matrix.name }}
+      os: ${{ matrix.os }}
+      buildArgs: ${{ matrix.buildArgs }}
+      artifactName: ${{ matrix.artifactName }}
+      artifactPath: ${{ matrix.artifactPath }}
+      use_cache: true
+      dependencies_to_update: ${{ inputs.dependencies_to_update || '' }}
+    # 同样要显式传。CI 跑在 PR 上时本来就没有 secret（GitHub 不给 fork PR 发 secret），
+    # 写了这一行也不会有值 —— 但它让"没有 secret"和"忘了传 secret"在日志里长得不一样：
+    # 忘传时内层读到空串，GameAnalytics 会自动禁用（不再像以前那样 -Required 直接失败）。
+    secrets: inherit

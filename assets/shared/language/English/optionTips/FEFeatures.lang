@@ -1,4 +1,9 @@
 FEFeatures => Customize FE exclusive features and visual settings.
+PauseMenu => Style and animation behavior of the pause menu.
+HitFeedback => Hit error bar and millisecond readouts.
+Visuals => Colors and opacity of in-game visual elements.
+Assist => Start info, replay and idle helper options.
+Debug => Script debug output.
 pauseType => Choose which pause menu style to use during gameplay.
 coolBackdrop => Enable a dynamic animated background for the pause menu.
 showMS => Display real-time frame delay (milliseconds) on screen.

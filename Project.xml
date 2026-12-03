@@ -246,6 +246,10 @@
 	<config:android extension="funkin.extensions.CallbackUtil" if="android" />
 	<config:android extension="funkin.extensions.FNFLoaderExtension" if="android" />
 	<config:android extension="funkin.extensions.AudioSession" if="android" />
+	<!-- 系统文档选择器（ACTION_GET_CONTENT）。负责 onActivityResult 的转发：
+	     lime 的 GameActivity 是「扩展返回 false 就停止转发」，所以这个类和上面三个
+	     都必须返回 true，否则后面的扩展收不到结果。 -->
+	<config:android extension="org.novaflare.documentpicker.DocumentPickerExtension" if="android" />
 
 	<!-- ModChart Specific-->
 	<haxedef name="FM_ENGINE" value="PSYCH"/>

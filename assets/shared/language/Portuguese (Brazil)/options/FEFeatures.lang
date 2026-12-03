@@ -1,4 +1,9 @@
 FEFeatures => Recursos FE
+PauseMenu => Menu de Pausa
+HitFeedback => Feedback de Acerto
+Visuals => Visuais
+Assist => Assistência
+Debug => Depuração
 pauseType => Tipo de Pausa
 coolBackdrop => Fundo Legal
 showMS => Mostrar MS

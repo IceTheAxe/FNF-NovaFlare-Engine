@@ -11,6 +11,12 @@
 - 一键 release 构建：`export HAXELIB_PATH=D:/HaxeToolkit/haxe/lib && bash _build/build-nf-release.sh`（脚本内注入 MSVC/SDK 的 INCLUDE/LIB/PATH）；产物 `export/release/windows/bin/NovaFlare Engine.exe`。
 - 完整构建（历史完整流程，日常语法检查不必改全局配置）：`haxelib setup D:/HaxeToolkit/haxe/lib` → `haxelib run hmm install` → `lime setup` → `lime test windows`
 
+## CI（.github/workflows，2026-12-01 从 main 补回）
+- 架构：`build.yml` 是唯一 worker（workflow_call，按 `inputs.name` 在 `Resolve platform extras` 里给平台差异），`build-all.yml`（PR/手动全矩阵）、`MobileBuild.yml`（push→Android+iOS）、`release.yml`（发布链，`release_commit` 钉版本提交）都 `uses: ./build.yml`；`hxcpp-cache.yml` 只做缓存查看/prune。
+- 矩阵目标名固定为 `Windows / Linux / Linux ARM64 / macOS ARM64 / macOS x86_64 / Android / iOS` —— 改名必须同步改 `Resolve platform extras` 的 case。
+- 编译前必跑 `setup-novaflare-render-dependencies.ps1 -Component ...` + `haxelib run lime rebuild <target>`；desktop/android 还要 `setup-origin-editor-layouts.ps1` + `-DORIGIN_ASSETS_PATH`（`origin_editors` 定义是 `desktop || android`，仓库里没有布局，**不存在 `no-origin-editors` define**）。
+- 仓库判断用 `NovaFlare-Engine-Concentration/FNF-NovaFlare-Engine`（origin 是 `IceTheAxe/...` fork）；hxcpp 缓存 10GB 配额靠 rolling key + `hxcpp-cache.yml` prune 收敛。
+
 ## 重搬与版本策略（2026-11-26 用户决策）
 - 一律「以上游为主」：先本地提交存档，再从纯净 `upstream/main` 起新分支，本地特色后面补，不直接 merge 分叉历史。
 - 当前重搬分支 `remigrate/upstream-3da8af7c`（基于上游 `3da8af7c`），版本号 `1.2.5`（第二行 4.0）；本地全部历史与存档提交在 `main`（存档提交 `24db34dc`），重搬前 HEAD 备份在 `backup/pre-upstream-remigrate-20261126`。
@@ -28,3 +34,5 @@
 - 暂停菜单三形态：`pauseType` = "NF" → NewPauseSubState；"Psych" → LegacyPauseSubState；"FE" → PauseSubState（NF 默认风格）
 - 歌曲署名取数统一走 `games.backend.SongCredits`（forPlayState/getArtist/getCharter）
 - FE（Frozen Engine）源在 `J:/FNF-FrozenEngine`，是 NF 的上游参考之一
+- 移动端文件选择是**双通道**：`mobile.ui.MobileFileDialog`（HaxeUI 自绘，管 SAVE/DIRECTORY/App 目录浏览）+ `mobile.backend.DocumentPicker`（系统 ACTION_GET_CONTENT，管从任意位置导入）。对外的统一出口是 `developer.editors.EditorFileReference`（Android 上劫持 openfl `FileReference.browse/save`），编辑器调用方不直接碰这两者
+- Android 原生扩展一律内联：`<java path="source/mobile/android/java">` + `<config:android extension="...">`（crash/input/documentpicker 三处）。lime 的扩展 `onActivityResult` 必须 `return true`，返回 false 会中断后续扩展的转发

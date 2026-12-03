@@ -1,4 +1,9 @@
 FEFeatures => FE Features
+PauseMenu => Pause Menu
+HitFeedback => Hit Feedback
+Visuals => Visuals
+Assist => Assist
+Debug => Debug
 pauseType => Pause Type
 coolBackdrop => Cool Backdrop
 showMS => Show MS

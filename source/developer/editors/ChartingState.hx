@@ -122,6 +122,8 @@ class ChartingState extends MusicBeatState
 
 	// 谱面缩略图（密度条），只做轨道缩略与时间跳转
 	var chartMinimap:ChartMinimap;
+	/** 拖拽缩略图前音频是否在播放：松手后只恢复本来就在播的情况 */
+	var minimapWasPlaying:Bool = false;
 
 	var UI_box:FlxUITabMenu;
 
@@ -544,6 +546,21 @@ class ChartingState extends MusicBeatState
 		chartMinimap.buildSections = buildMinimapSections;
 		chartMinimap.getPlayheadPos = function() return FlxG.sound.music != null ? FlxG.sound.music.time : 0;
 		chartMinimap.onSeek = seekToMinimapTime;
+		chartMinimap.onScrubStart = function()
+		{
+			minimapWasPlaying = FlxG.sound.music != null && FlxG.sound.music.playing;
+			if (minimapWasPlaying) FlxG.sound.music.pause();
+		};
+		chartMinimap.onScrubEnd = function()
+		{
+			if (minimapWasPlaying && FlxG.sound.music != null)
+			{
+				FlxG.sound.music.play();
+				if (vocals != null) vocals.play();
+				if (opponentVocals != null) opponentVocals.play();
+			}
+			minimapWasPlaying = false;
+		};
 		chartMinimap.openSettings = function() openSubState(new ChartMinimapPanel(chartMinimap));
 		add(chartMinimap);
 
