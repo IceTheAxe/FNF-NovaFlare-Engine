@@ -188,14 +188,6 @@ jobs:
         with:
           ndk-version: r29
 
-      # iOS 固定 Xcode 16.4：runner 的默认 Xcode 会随镜像滚动，
-      # 而 hxcpp 的 mac-toolchain 对 SDK 目录名解析很挑（见下面 Resolve macOS SDK version）。
-      - name: Select Xcode 16.4
-        if: inputs.name == 'iOS'
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: '16.4'
-
       - name: Setup Haxe
         uses: krdlab/setup-haxe@master
         with:
