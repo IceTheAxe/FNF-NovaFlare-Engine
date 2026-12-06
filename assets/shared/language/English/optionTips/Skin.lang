@@ -4,7 +4,7 @@ Skin => Skin
 Note => Note
 
 noteSkin => Change your current noteSkin
-noteSystem => Auto detects whether the skin needs RGB or legacy HSV; Legacy forces HSV for pre-0.7 baked skins; New forces RGB for 0.7+ channel-mask skins
+noteSystem => Auto-detect; Legacy = HSV for pre-0.7 baked skins; New = RGB for 0.7+ mask skins. On RGB artifacts or frame drops, use Legacy (HSV) instead of disabling Shaders
 NotesSubState => Note color setup
 NotesSubStateLegacy => Note HSV setup
 
@@ -12,5 +12,5 @@ Splash => Splash
 
 showSplash => Show on sick/marvelous judge
 splashSkin => Change your current splashSkin
-splashSystem => Shading system for splashes, same meaning as Note Shading
+splashSystem => Splash shading, same as Note Shading. On RGB artifacts or frame drops, use Legacy (HSV) instead of disabling Shaders
 splashAlpha => Alpha

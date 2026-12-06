@@ -156,13 +156,13 @@ The `preferredMode` field supports the following values:
 | `novaflare` | NovaFlare Engine |
 | `origin` | OriginFunkin |
 | `codename` | CodeName Engine |
-| `auto` | Attempts OriginFunkin first; falls back to NovaFlare Engine if resources are unavailable |
+| `auto` | Legacy-compatible value, treated as `novaflare`. A first launch without `chain.json` also starts NovaFlare Engine |
 
 It is recommended to change this via the in-game engine selection interface. Do **not** manually edit `chain.json` while the program is running.
 
 ## Origin Editors and Testing
 
-Windows desktop builds enable the chart, stage, camera and animation editors, plus results testing. Press the grave accent key (usually shared with `~`) in the Origin main menu to open the test menu. Press `F2` for the Flixel debugger. Runtime logs are written to `logs/` beside the executable.
+Windows desktop builds enable the chart, stage, camera and animation editors, plus results testing. Press the grave accent key (usually shared with `~`) in the Origin main menu to open the test menu. Runtime logs are written to `logs/` beside the executable; release builds do not include the Flixel debugger (it is only available in `debug` builds).
 
 Build with `lime test windows`. Editor layouts default to `export/release/windows/bin/Funkin/OriginFunkin/assets`, with both upstream `ui/editors/` and `exclude/ui/editors/` directories preserved. If your compile-time assets are elsewhere, use `lime test windows -DORIGIN_ASSETS_PATH=C:/path/to/assets`. Runtime assets still need to be installed in the external folder described above.
 

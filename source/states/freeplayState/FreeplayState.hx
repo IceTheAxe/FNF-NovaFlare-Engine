@@ -660,6 +660,17 @@ class FreeplayState extends MusicBeatState
 
 			if (songGroup.length > 1)
 			{
+				// Enter 直接开始选中曲目（难度面板没展开时按默认难度开始）；空格与手柄沿用先选难度再确认。
+				// searchJustUnfocused：搜索框里按 Enter 只是结束输入，不能顺手把歌开了。
+				if (FlxG.keys.justPressed.ENTER && !searchButton.hasFocus && !searchJustUnfocused)
+				{
+					if (curSelected != SongRect.openRect.id || curDifficulty < 0)
+						songGroup[curSelected].changeSelectAll();
+
+					startGame();
+					return;
+				}
+
 				if (FlxG.keys.justPressed.HOME)
 				{
 					curSelected = isSearchActive && searchMatches.length > 0 ? searchMatches[0] : 0;
@@ -735,7 +746,10 @@ class FreeplayState extends MusicBeatState
 					}
 				}
 				
-				if (controls.ACCEPT && searchButton.onSearchChange == null) 			
+				// 上游 1.2.5 写成 searchButton.onSearchChange == null，但该回调在 create() 里
+				// 就赋成了 startSearch，条件永远为 false，导致键盘/手柄的 Accept 全部失效。
+				// 正确判断是"搜索框是否正在输入"。
+				if (controls.ACCEPT && !searchButton.hasFocus && !searchJustUnfocused)
 				{
 					if (curSelected != SongRect.openRect.id) {
 						songGroup[curSelected].changeSelectAll();

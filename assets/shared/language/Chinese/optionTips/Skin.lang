@@ -3,7 +3,7 @@ Skin => 皮肤设置
 Note => 箭头皮肤设置
 
 noteSkin => 箭头类型
-noteSystem => 自动：按贴图自动判断用 RGB 还是旧版 HSV；旧版：强制 HSV，适配 0.6.x 烤色贴图；新版：强制 RGB，适配 0.7+ 通道掩码贴图
+noteSystem => 自动：按贴图判断体系；旧版：强制 HSV（0.6.x 烤色贴图）；新版：强制 RGB（0.7+ 通道贴图）。RGB 花屏/掉帧时改选「旧版 HSV」，无需关闭「着色器」
 NotesSubState => 箭头颜色设置
 NotesSubStateLegacy => 打开旧版 HSV 箭头颜色设置
 
@@ -12,5 +12,5 @@ Splash => 溅射皮肤设置
 
 showSplash => 显示溅射效果
 splashSkin => 溅射类型
-splashSystem => 设置溅射着色方式，与箭头一致
+splashSystem => 设置溅射着色方式，与箭头一致。RGB 花屏/掉帧时改选「旧版 HSV」，无需关闭「着色器」
 splashAlpha => 溅射透明度

@@ -71,7 +71,10 @@ class OriginFunkinConfig
 	public static function shouldStartOrigin():Bool
 	{
 		load();
-		return isDebugLaunch() || preferredMode == MODE_ORIGIN || preferredMode == MODE_AUTO;
+		// `auto` 只保留给旧版 chain.json 兼容，不再等于"优先原版"：
+		// 没有任何配置时（或旧配置写着 auto）必须落在 NovaFlare，而不是原版 Funkin。
+		// 想进原版只能显式选 origin（游戏内引擎切换会写这个值）。
+		return isDebugLaunch() || preferredMode == MODE_ORIGIN;
 	}
 
 	public static function shouldStartCodeName():Bool
@@ -206,7 +209,8 @@ class OriginFunkinConfig
 
 	static function resetDefaults():Void
 	{
-		preferredMode = MODE_AUTO;
+		// 默认启动 NovaFlare。原版 Funkin 只在玩家主动切换（chain.json 写 origin）后才作为默认启动目标。
+		preferredMode = MODE_NOVFLARE;
 		hasEnteredOrigin = false;
 		originNoticeAcknowledged = false;
 	}

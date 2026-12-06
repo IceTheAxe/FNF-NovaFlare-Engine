@@ -408,9 +408,18 @@ class ModsMenuState extends MusicBeatState
 				TitleState.closedState = false;
 				FlxG.sound.music.fadeOut(0.3);
 				FlxG.camera.fade(FlxColor.BLACK, 0.5, false, FlxG.resetGame, false);
+				isFreePlay = false;
 			}
 			else
-				MusicBeatState.switchState(new MainMenuState());
+			{
+				// 与小屋子按钮保持一致：从 Freeplay 进来的就回 Freeplay，否则回主界面。
+				if (!isFreePlay)
+					MusicBeatState.switchState(new MainMenuState());
+				else
+					MusicBeatState.switchState(new FreeplayState());
+
+				isFreePlay = false;
+			}
 
 			persistentUpdate = false;
 			FlxG.autoPause = ClientPrefs.data.autoPause;

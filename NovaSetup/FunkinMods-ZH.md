@@ -156,14 +156,14 @@ Funkin/chain.json
 | `novaflare` | NovaFlare Engine |
 | `origin` | OriginFunkin |
 | `codename` | CodeName Engine |
-| `auto` | 优先尝试 OriginFunkin；资源不可用时回到 NovaFlare Engine |
+| `auto` | 兼容旧配置，按 `novaflare` 处理。不带 `chain.json` 的首次启动也默认 NovaFlare Engine |
 
 建议通过游戏内的引擎选择界面修改，不建议在程序运行时手动编辑 `chain.json`。
 
 
 ## Origin 编辑器与测试功能
 
-Windows 桌面构建默认开启谱面、舞台、摄像机、动画编辑器及结算测试。进入 Origin 主菜单后按反引号键（通常与 `~` 同键）打开测试菜单，按 `F2` 打开 Flixel 调试器。运行日志位于程序旁的 `logs/`。
+Windows 桌面构建默认开启谱面、舞台、摄像机、动画编辑器及结算测试。进入 Origin 主菜单后按反引号键（通常与 `~` 同键）打开测试菜单。运行日志位于程序旁的 `logs/`；正式版不包含 Flixel 调试器（仅 `debug` 构建可用），需要时请自行编译 debug 版本。
 
 编译使用 `lime test windows`，编辑器布局默认从 `export/release/windows/bin/Funkin/OriginFunkin/assets` 读取，需要同时保留上游的 `ui/editors/` 和 `exclude/ui/editors/` 目录。若编译时的资源位于其他目录，使用 `lime test windows -DORIGIN_ASSETS_PATH=C:/path/to/assets`。这只指定编译时的布局来源；运行时仍按上述目录放置完整外置资源。
 
