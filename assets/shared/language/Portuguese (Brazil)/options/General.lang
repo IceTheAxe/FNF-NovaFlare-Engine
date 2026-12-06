@@ -1,8 +1,7 @@
 General => Geral
 
+SelectGameSubState => Alternar Engine
 framerate => Limite de atualização
-scriptUpdateRate => Limite de Atualização dos Scripts
-scriptUpdateFrameLimit => Scripts seguem a renderização
 drawFramerate => Limite de renderização
 lockRender => Renderização Independente
 language => Idioma da Engine

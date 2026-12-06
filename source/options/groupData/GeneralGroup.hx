@@ -15,6 +15,10 @@ class GeneralGroup extends OptionCata
 		var option:Option = new Option(this, 'General', TITLE);
 		addOption(option);
 
+		var option:Option = new Option(this, 'SelectGameSubState', STATE);
+		option.onChange = () -> OptionsState.instance.moveState(8);
+		addOption(option);
+
 		#if mobile
 		var option:Option = new Option(this, 'mouseTrailEffect', BOOL);
 		addOption(option);
@@ -24,6 +28,11 @@ class GeneralGroup extends OptionCata
 		var option:Option = new Option(this, 'autoPause', BOOL);
 		addOption(option);
 		option.onChange = onChangePause;
+
+		#if (cpp && NOVAFLARE_GC_GENERATIONAL_PREFERENCE && !hxcpp_zgc)
+		var option:Option = new Option(this, 'generationalGC', BOOL);
+		addOption(option);
+		#end
 
 		var colorblindFilterArray:Array<String> = [
 			'None',

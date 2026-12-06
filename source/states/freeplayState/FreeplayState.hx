@@ -151,6 +151,7 @@ class FreeplayState extends MusicBeatState
 
 	override function create()
 	{
+		Paths.clearSongAudioCache();
 		super.create();
 
 		Song.forceEngineVersion = null;
@@ -479,6 +480,18 @@ class FreeplayState extends MusicBeatState
 		searchCountText.visible = true;
 		searchCountText.text = Language.getPhrase('chartsFound', '{1} charts', [songGroup.length]);
 		add(searchCountText);
+
+		final jumpX = searchButton.x - 45;
+		final jumpY = searchCountText.y + searchCountText.height + 9;
+		final jumpSpacing = JumpButton.HEIGHT + 10;
+		final jumpOffsetX = Math.tan(JumpButton.SKEW * Math.PI / 180) * jumpSpacing;
+		final jumpUp = new JumpButton(jumpX, jumpY, true, this);
+		final jumpDown = new JumpButton(jumpX + jumpOffsetX, jumpY + jumpSpacing, false, this);
+		for (button in [jumpUp, jumpDown])
+		{
+			button.cameras = [camAfter];
+			add(button);
+		}
 
 		//////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1417,6 +1430,12 @@ class FreeplayState extends MusicBeatState
 			replaySortText.text = label;
 	}
 
+	@:allow(states.freeplayState.objects.select.JumpButton)
+	function canJumpSongs():Bool
+	{
+		return !stopAll && subState == null && SongRect.openRect != null && getVisibleSongCount() > 1;
+	}
+
 	function getVisibleSongCount():Int
 	{
 		return isSearchActive ? searchMatches.length : songGroup.length;
@@ -1454,8 +1473,66 @@ class FreeplayState extends MusicBeatState
 
 	public function jumpSongs(up:Bool):Void
 	{
-		if (songGroup != null && songGroup.length > 0)
-			changeSelection(up ? -10 : 10);
+		if (!canJumpSongs()) return;
+
+		final visibleCount = getVisibleSongCount();
+		final visibleSelection = isSearchActive && songGroup[curSelected]?.searchMatch != true ? SongRect.openRect.id : curSelected;
+		final current = Std.int(FlxMath.bound(getEffectiveId(visibleSelection), 0, visibleCount - 1));
+		final target = getJumpSongPosition(current, up, visibleCount);
+
+		if (curDifficulty >= 0)
+		{
+			curDifficulty = -1;
+			SongRect.openRect.diffFouceUpdate();
+		}
+		holdTime = 0;
+		curSelected = getVisibleSongId(target);
+		changeSelection();
+	}
+
+	function getJumpSongPosition(current:Int, up:Bool, visibleCount:Int):Int
+	{
+		final lastSong = visibleCount - 1;
+		if (!up && current == lastSong)
+			return 0;
+
+		final modStart = findVisibleModEdge(current, -1, visibleCount);
+		final modEnd = findVisibleModEdge(current, 1, visibleCount) + 1;
+		final secondHalf = getSecondHalfStart(modStart, modEnd);
+		if (!up)
+			return Std.int(Math.min(current < secondHalf ? secondHalf : modEnd, lastSong));
+
+		if (current >= secondHalf)
+			return modStart;
+		if (modStart == 0)
+			return findVisibleModEdge(lastSong, -1, visibleCount);
+
+		final previousModStart = findVisibleModEdge(modStart - 1, -1, visibleCount);
+		final previousSecondHalf = getSecondHalfStart(previousModStart, modStart);
+		return previousSecondHalf < modStart ? previousSecondHalf : previousModStart;
+	}
+
+	function findVisibleModEdge(position:Int, direction:Int, visibleCount:Int):Int
+	{
+		final folder = songsData[getVisibleSongId(position)].folder;
+		var neighbor = position + direction;
+		while (neighbor >= 0 && neighbor < visibleCount && songsData[getVisibleSongId(neighbor)].folder == folder)
+		{
+			position = neighbor;
+			neighbor += direction;
+		}
+		return position;
+	}
+
+	inline function getSecondHalfStart(modStart:Int, modEnd:Int):Int
+	{
+		final count = modEnd - modStart;
+		return count > 10 ? modStart + Math.ceil(count / 2) : modEnd;
+	}
+
+	inline function getVisibleSongId(position:Int):Int
+	{
+		return isSearchActive ? searchMatches[position] : position;
 	}
 
 	public function changeSelection(change:Int = 0, playSound:Bool = true)

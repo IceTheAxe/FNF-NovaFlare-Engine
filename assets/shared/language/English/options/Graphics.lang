@@ -1,5 +1,7 @@
 Graphics => Graphics
 
+stableUpdatePacing => Stable TPS
+
 gameQuality => Game Quality
 minImageCompressionSize => Compression Threshold
 imageCompressionRatio => Image Compression Ratio
@@ -12,6 +14,7 @@ rainbowFPS => Rainbow FPS
 memoryType => Memory Type
 fpsScale => FPS Scale
 fpsDisplayMode => FPS Display Mode
+fpsRefreshInterval => Refresh Interval
 
 
 Watermark => Watermark

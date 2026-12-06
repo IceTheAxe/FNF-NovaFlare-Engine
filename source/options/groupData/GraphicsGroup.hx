@@ -28,17 +28,24 @@ class GraphicsGroup extends OptionCata
 		addOption(option);
 		option.onChange = onChangeFramerate;
 
-		var option:Option = new Option(this, 'scriptUpdateRate', INT, [0, 2000, 'TPS']);
-		addOption(option);
-
-		var option:Option = new Option(this, 'scriptUpdateFrameLimit', BOOL);
-		addOption(option);
-
 		#if !ios
 		var option:Option = new Option(this, 'drawFramerate', INT, [24, 2000, 'FPS']);
 		addOption(option);
 		option.onChange = onChangeDrawFramerate;
+		#end
 
+		ClientPrefs.data.loadThreads = CoolUtil.loadingThreadCount(ClientPrefs.data.loadThreads);
+		var option:Option = new Option(this, 'loadThreads', INT, [1, CoolUtil.maxLoadingThreads(), ' Thread']);
+		option.onChange = () -> validateLoadingThreads(option);
+		addOption(option);
+
+		#if (cpp && (desktop || android))
+		var option:Option = new Option(this, 'stableUpdatePacing', BOOL);
+		addOption(option);
+		option.onChange = ClientPrefs.applyStableUpdatePacingPreference;
+		#end
+
+		#if !ios
 		var option:Option = new Option(this, 'lockRender', BOOL);
 		addOption(option);
 		option.onChange = onChangelockRender;
@@ -59,11 +66,6 @@ class GraphicsGroup extends OptionCata
 		var option:Option = new Option(this, 'androidPerformanceHints', BOOL);
 		addOption(option);
 		option.onChange = () -> mobile.backend.AndroidPerformanceHints.setEnabled(ClientPrefs.data.androidPerformanceHints);
-		#end
-
-		#if (cpp && NOVAFLARE_GC_GENERATIONAL_PREFERENCE && !hxcpp_zgc)
-		var option:Option = new Option(this, 'generationalGC', BOOL);
-		addOption(option);
 		#end
 
 		/////--画质--\\\\\
@@ -130,6 +132,10 @@ class GraphicsGroup extends OptionCata
 		option.onChange = () -> changeWatermark();
 		addOption(option);
 
+		var option:Option = new Option(this, 'fpsRefreshInterval', INT,
+			[ClientPrefs.MIN_FPS_REFRESH_INTERVAL_MS, ClientPrefs.MAX_FPS_REFRESH_INTERVAL_MS, 'ms']);
+		addOption(option);
+
 		/////--Watermark--\\\\\
 
 		var option:Option = new Option(this, 'Watermark', TEXT);
@@ -176,6 +182,14 @@ class GraphicsGroup extends OptionCata
 	{
 		FlxG.updateFramerate = ClientPrefs.data.framerate;
 		RenderResolution.applyDrawRate(FlxG.stage);
+	}
+
+	function validateLoadingThreads(option:Option):Void
+	{
+		final threads = CoolUtil.loadingThreadCount(ClientPrefs.data.loadThreads);
+		if (threads == ClientPrefs.data.loadThreads) return;
+		option.setValue(threads);
+		option.refreshNumericDisplay();
 	}
 
 	#if !ios

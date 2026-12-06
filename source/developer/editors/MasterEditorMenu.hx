@@ -17,8 +17,7 @@ class MasterEditorMenu extends MusicBeatState
 		'Dialogue Editor',
 		'Dialogue Portrait Editor',
 		'Note Splash Editor',
-		'Character Converter',
-		'Stage Converter'
+		'Converters'
 	];
 	private var grpTexts:FlxTypedGroup<Alphabet>;
 	private var directories:Array<String> = [null];
@@ -29,6 +28,7 @@ class MasterEditorMenu extends MusicBeatState
 
 	override function create()
 	{
+		Paths.clearSongAudioCache();
 		FlxG.camera.bgColor = FlxColor.BLACK;
 		#if DISCORD_ALLOWED
 		// Updating Discord Rich Presence
@@ -131,10 +131,8 @@ class MasterEditorMenu extends MusicBeatState
 					MusicBeatState.switchState(new DialogueCharacterEditorState());
 				case 'Note Splash Editor':
 					MusicBeatState.switchState(new NoteSplashEditorState());
-				case 'Character Converter':
-					MusicBeatState.switchState(new CharacterConverterState());
-				case 'Stage Converter':
-					MusicBeatState.switchState(new StageConverterState());
+				case 'Converters':
+					openSubState(new developer.editors.converter.ConverterSubState());
 			}
 			FlxG.sound.music.volume = 0;
 			FreeplayState.destroyFreeplayVocals();

@@ -1,9 +1,21 @@
 name: LinuxBuild
 on:
   workflow_dispatch:
-  
+    inputs:
+      build_ref:
+        description: '用于构建的提交，可留空'
+        type: string
+        required: false
+
   workflow_call:
-  
+    inputs:
+      release_commit:
+        type: string
+        required: false
+      use_release_dependencies:
+        type: boolean
+        default: false
+
 jobs:
   build:
     name: LinuxBuild
@@ -17,6 +29,27 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@main
+        with:
+          ref: ${{ inputs.release_commit }}
+          fetch-depth: ${{ inputs.build_ref && '0' || '1' }}
+
+      - name: Checkout requested build commit
+        if: inputs.build_ref
+        env:
+          BUILD_REF: ${{ inputs.build_ref }}
+        run: |
+          if [[ ! "$BUILD_REF" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$BUILD_REF" "$GITHUB_SHA"; then
+            echo '::error::The build commit must be a full SHA in the workflow commit history.'
+            exit 1
+          fi
+          git checkout --detach "$BUILD_REF"
+          git restore --source="$GITHUB_SHA" --worktree -- tools/resolve-hmm.py .github/actions/hmm-dependencies/action.yml
+
+      - name: Prepare frozen Haxe dependencies
+        uses: ./.github/actions/hmm-dependencies
+        with:
+          artifact-name: hmm-linux
+          use-release-dependencies: ${{ inputs.use_release_dependencies }}
 
       - name: Setup Haxe
         uses: krdlab/setup-haxe@master
@@ -40,6 +73,7 @@ jobs:
           haxelib setup ~/haxelib
           haxelib git hmm https://github.com/NovaFlare-Engine-haxelib/hmm-3.1.0 70aca779a9d374a6e6b83c18715a3991a147ca37 --skip-dependencies
           haxelib run hmm install
+          python tools/resolve-hmm.py verify --input hmm.json --repair
           
       - name: Prepare render thread and Immix runtime
         shell: pwsh
@@ -53,18 +87,20 @@ jobs:
         run: |
           CURRENT_VERSION=$(grep -oP 'build-number="\K[^"]*' Project.xml)
           echo "current_version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
-        
+
+      - name: Prepare Origin editor layouts
+        shell: pwsh
+        run: ./tools/setup-origin-editor-layouts.ps1 -AssetsRoot "$env:GITHUB_WORKSPACE/_build/origin-editor-build-assets"
+
       - name: Compile
         run: |
           COMMIT_SHA=$(git rev-parse --short HEAD)
           CURRENT_VERSION="${{ steps.get_version.outputs.current_version }}"
-            
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            NEW_VERSION="${CURRENT_VERSION/-dev/-$COMMIT_SHA}"
-            haxelib run lime build linux -Dcommit_sha=$COMMIT_SHA -Dbuild_number=$NEW_VERSION
-          else
-            haxelib run lime build linux -Dcommit_sha=$COMMIT_SHA -Dbuild_number=$CURRENT_VERSION
+
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            CURRENT_VERSION="${CURRENT_VERSION/-dev/-$COMMIT_SHA}"
           fi
+          haxelib run lime build linux "-Dcommit_sha=$COMMIT_SHA" "-Dbuild_number=$CURRENT_VERSION" "-DORIGIN_ASSETS_PATH=$GITHUB_WORKSPACE/_build/origin-editor-build-assets"
           
       - name: Create Linux zip package
         run: |

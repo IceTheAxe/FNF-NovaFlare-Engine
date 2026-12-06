@@ -1,5 +1,7 @@
 Graphics => Gráficos
 
+stableUpdatePacing => Usa mais CPU para estabilizar os TPS.
+
 gameQuality => Alterar a qualidade do jogo na tela
 minImageCompressionSize => Aplica a taxa se o maior lado original atingir este tamanho.
 imageCompressionRatio => Multiplica os lados originais pela taxa e aplica o limite do dispositivo.
@@ -12,6 +14,7 @@ rainbowFPS => Mudar cor conforme o FPS
 memoryType => Dados de exibição de memória
 fpsScale => Tamanho
 fpsDisplayMode => Alterna o contador de desempenho entre TPS e FPS
+fpsRefreshInterval => Intervalo entre atualizações dos valores. O padrão é 100 ms.
 
 
 Watermark => Marca d'água

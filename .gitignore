@@ -40,6 +40,6 @@ art/build_html.bat
 art/build_html-debug.bat
 
 我草东西有点多我记一下.txt
-
-# 本地 Android 调试产物（apk / .so 单个就上百 MB，不能进仓库）
-.workbuddy-ai/tmp-android/
+# WorkBuddy local workspace data (memory, skills, session state)
+.workbuddy/
+.workbuddy-ai/

@@ -133,7 +133,7 @@ class CreditsState extends MusicBeatState
 			[
 				'Ice_Axe',
 				'iceaxe',
-				'Developer',
+				'Programmer',
 				'Some bugfixes and optimizations',
 				'87CEEB',
 				'https://space.bilibili.com/450616439',

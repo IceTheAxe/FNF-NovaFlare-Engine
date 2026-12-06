@@ -1,6 +1,7 @@
 package games.objects;
 
 import flixel.FlxBasic;
+import flixel.graphics.FlxGraphic;
 
 import general.backend.InputFormatter;
 import general.backend.animation.PsychAnimationController;
@@ -27,6 +28,7 @@ class StrumNote extends FlxSprite
 	public var trackedScale:Float = 0.7;
 	public var player:Int;
 	private var initialWidth:Float = 0;
+	final previewMania:Null<Int>;
 
 	public var texture(default, set):String = null;
 
@@ -48,23 +50,27 @@ class StrumNote extends FlxSprite
 	var shaderDisabled:Bool = false;
 
 	/** forceSkin：直接指定贴图（编辑器预览用，绕过谱面 arrowSkin / 玩家皮肤解析） */
-	public function new(x:Float, y:Float, leData:Int, player:Int, ?forceSkin:String = null)
+	public function new(x:Float, y:Float, leData:Int, player:Int, ?forceSkin:String = null, ?preview:{final mania:Int;})
 	{
+		previewMania = preview?.mania;
 		animation = new PsychAnimationController(this);
 
-		rgbShader = new RGBShaderReference(this, Note.initializeGlobalRGBShader(leData));
-		rgbShader.enabled = false;
-		//先不改mania，要魔改的玩意好像还不少呢，先加上再说		//算了懒了，能跑起来就不改了————卡昔233
-		var mania = 3;
-		if (PlayState.SONG != null)
-			mania = PlayState.SONG.mania;
-
-		var arrowRGBIndex = getIndex(mania, leData);
+		var arrowRGBIndex = getIndex(getMania(), leData);
 
 		var arr:Array<FlxColor> = ClientPrefs.data.arrowRGB[arrowRGBIndex];
 
 		if (PlayState.isPixelStage)
 			arr = ClientPrefs.data.arrowRGBPixel[arrowRGBIndex];
+
+		final palette = previewMania == null ? Note.initializeGlobalRGBShader(leData) : new RGBPalette();
+		if (previewMania != null)
+		{
+			palette.r = arr[0];
+			palette.g = arr[1];
+			palette.b = arr[2];
+		}
+		rgbShader = new RGBShaderReference(this, palette);
+		rgbShader.enabled = false;
 
 		@:bypassAccessor
 		{
@@ -78,25 +84,15 @@ class StrumNote extends FlxSprite
 		this.noteData = leData;
 		super(x, y);
 
-		var skin:String = null;
-		var pixelPath:String = PlayState.isPixelStage ? 'pixelUI/' : '';
-
-		if (forceSkin != null && forceSkin.length > 0)
+		var skin:String = forceSkin;
+		if (skin == null || skin.length == 0)
 		{
-			// 编辑器预览：直接指定贴图，绕过谱面 arrowSkin / 玩家皮肤后缀解析
-			skin = pixelPath + forceSkin;
-		}
-		else
-		{
-			// 与 FE 一致：直接用同一套三级回退解析，不依赖 Note 的缓存表
-			var baseSkin:String = Note.getNoteSkinPath();
-			var customSkin:String = baseSkin + Note.getNoteSkinPostfix();
-			if (Paths.fileExists('images/' + customSkin + '.png', IMAGE)) baseSkin = customSkin;
-
-			skin = pixelPath + baseSkin;
+			skin = Note.getNoteSkinPath();
+			var postfix = PlayState.isPixelStage ? Note.getNoteSkinPostfix(skin) : Note.getNoteSkinPostfix();
+			if (postfix.length > 0 && NoteSkinStyle.exists(skin + postfix)) skin += postfix;
 		}
 
-		texture = skin; // Load texture and anims
+		texture = PlayState.isPixelStage ? NoteSkinStyle.pixelKey(skin) : skin;
 		scrollFactor.set();
 
 		playAnim('static');
@@ -104,15 +100,19 @@ class StrumNote extends FlxSprite
 
 	public function reloadNote()
 	{
+		var styleBase:String = texture;
+		var pixelGraphic:FlxGraphic = null;
+		if (PlayState.isPixelStage)
+		{
+			if (!NoteSkinStyle.exists(styleBase)) styleBase = Note.initSkin;
+			pixelGraphic = Paths.image(NoteSkinStyle.pixelKey(styleBase));
+			if (pixelGraphic == null) return;
+		}
+
 		var lastAnim:String = null;
 		if (animation.curAnim != null)
 			lastAnim = animation.curAnim.name;
 
-		// 贴图换了就重新判定着色体系（与 Note 同一套判据）。texture 里带 pixelUI/ 前缀，
-		// getNoteStyle 会自己补前缀，比对前先剥掉，否则会拼成 pixelUI/pixelUI/...
-		var styleBase:String = texture;
-		if (styleBase != null && PlayState.isPixelStage && styleBase.indexOf('pixelUI/') == 0)
-			styleBase = styleBase.substr('pixelUI/'.length);
 		noteStyle = Note.getNoteStyle(styleBase);
 		useRGBShader = (noteStyle != NoteSkinStyle.LEGACY);
 		// auto + 谱面 disableNoteRGB：谱面说啥就是啥，RGB、HSV 都不挂（与 Note.updateNoteShader 同一条规则）
@@ -121,22 +121,13 @@ class StrumNote extends FlxSprite
 		// 换了贴图，HSV 需要重新挂一次
 		hsvAttached = false;
 
-		var mania = 3;
-		if (PlayState.SONG != null) mania = PlayState.SONG.mania;
+		final mania = getMania();
 
 		if (PlayState.isPixelStage)
 		{
-			loadGraphic(Paths.image(texture));
-			width = width / 4;	//idk
-			height = height / 5;
-			loadGraphic(Paths.image(texture), true, Math.floor(width), Math.floor(height));
-
+			loadGraphic(pixelGraphic, true, Math.floor(pixelGraphic.width / 4), Math.floor(pixelGraphic.height / 5));
 			antialiasing = false;
-
-			antialiasing = false;
-
 			initialWidth = width;
-			//trace(initialWidth);
 
 			var pixelScale:Float = ExtraKeysHandler.instance.data.pixelScales != null && mania < ExtraKeysHandler.instance.data.pixelScales.length ? ExtraKeysHandler.instance.data.pixelScales[mania] : 0.7;
 			setGraphicSize((width * (pixelScale + 0.3)) * PlayState.daPixelZoom);
@@ -195,12 +186,13 @@ class StrumNote extends FlxSprite
 	public function postAddedToGroup()
 	{
 		playAnim('static');
+		final mania = getMania();
 		var padding:Float = 0;
 		var minPaddingStartThresh:Int = 4;
 		// if (PlayState.isPixelStage) minPaddingStartThresh = 3;
-		if (PlayState.SONG.mania > minPaddingStartThresh)
+		if (mania > minPaddingStartThresh)
 		{
-			padding = 4 * (PlayState.SONG.mania - minPaddingStartThresh);
+			padding = 4 * (mania - minPaddingStartThresh);
 			if (padding > 8)
 				padding = 8;
 		}
@@ -223,10 +215,11 @@ class StrumNote extends FlxSprite
 	public function centerStrum(maniaThresh:Int, padding:Float)
 	{
 		var sWidth = /*(PlayState.isPixelStage && PlayState.SONG.mania > maniaThresh) ? (180 + ((10 + (5 * (PlayState.SONG.mania - maniaThresh))) * (PlayState.SONG.mania - maniaThresh))) : */ Note.swagWidthUnscaled;
+		final mania = getMania();
 		if (!ClientPrefs.data.middleScroll)
 		{
 			x = player == 0 ? 320 : 960;
-			x += ((sWidth * trackedScale) - padding) * (-((PlayState.SONG.mania + 1) / 2) + noteData);
+			x += ((sWidth * trackedScale) - padding) * (-((mania + 1) / 2) + noteData);
 		}
 		else
 		{
@@ -236,12 +229,17 @@ class StrumNote extends FlxSprite
 			else
 			{
 				x = 320;
-				if (noteData > Math.floor((PlayState.SONG.mania / 2)))
+				if (noteData > Math.floor((mania / 2)))
 					x = 960;
 			}
-			x += ((sWidth * trackedScale) - padding) * (-((PlayState.SONG.mania + 1) / 2) + noteData);
+			x += ((sWidth * trackedScale) - padding) * (-((mania + 1) / 2) + noteData);
 		}
 		// trace(padding);
+	}
+
+	inline function getMania():Int
+	{
+		return previewMania ?? PlayState.SONG?.mania ?? 3;
 	}
 
 	override function update(elapsed:Float)
