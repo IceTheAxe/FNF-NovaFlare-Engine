@@ -150,6 +150,9 @@ jobs:
               ;;
             "Linux ARM64")
               COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
+              # lime 的 linux 平台不认 -arm64：在 x86_64 runner 上会落到 hxcpp 的
+              # M32 兜底（-m32），缺 32 位 libc 头直接失败。这个目标必须跑在
+              # ARM64 runner（ubuntu-24.04-arm）上，或改为交叉编译工具链。
               REBUILD="linux -arm64 -release"
               LAYOUTS=true
               ;;
@@ -160,7 +163,7 @@ jobs:
               ;;
             Android)
               COMPONENTS="GenerationalGC,ImmixReclaim,ImmixMark,RenderThreadRepair,ImageCoordinates,Resolution,Android16K,CairoGC"
-              REBUILD="android"
+              REBUILD="lime android"
               LAYOUTS=true
               ;;
             iOS)
@@ -389,31 +392,6 @@ jobs:
       # 换到上游 lime/openfl/hxcpp 后，本地对渲染线程 / Immix GC / 图像坐标的改动
       # 必须在编译前打进依赖源码，并重编 lime 的原生库 —— 否则编出来的 exe/app
       # 加载的是上游 ndll，行为与本地不一致（或直接符号未定义）。
-      - name: Prepare render thread and Immix runtime
-        shell: pwsh
-        env:
-          RENDER_COMPONENTS: ${{ steps.platform.outputs.components }}
-          REBUILD_ARGS: ${{ steps.platform.outputs.rebuild_args }}
-        run: |
-          # 环境变量是单条字符串，PowerShell 不会自动按逗号拆成 [string[]]，
-          # 不 split 的话 ValidateSet 会把整串当成一个非法组件。
-          $components = $env:RENDER_COMPONENTS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
-          ./tools/setup-novaflare-render-dependencies.ps1 -Component $components
-          $rebuildArgs = $env:REBUILD_ARGS -split '\s+' | Where-Object { $_ }
-          & haxelib run lime rebuild @rebuildArgs
-          if ($LASTEXITCODE -ne 0) { throw 'Lime native rebuild failed' }
-
-      - name: Extract current version
-        id: get_version
-        shell: bash
-        run: |
-          CURRENT_VERSION=$(sed -n 's/.*build-number="\([^"]*\)".*/\1/p' Project.xml)
-          if [ -z "$CURRENT_VERSION" ]; then
-            echo "::error::在 Project.xml 中未找到 build-number 属性"
-            exit 1
-          fi
-          echo "current_version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
-
       # ★ macOS SDK 版本必须显式告诉 hxcpp，不能让它自己猜。
       #
       # hxcpp 的 toolchain/mac-toolchain.xml 用 `xcrun --sdk macosx${MACOSX_VER} clang++`
@@ -475,6 +453,31 @@ jobs:
           # 所以用环境变量传，不用 -D —— 后者在部分平台上会被上游拼坏。
           echo "MACOSX_VER=$SDK_VER" >> "$GITHUB_ENV"
           echo "hxcpp will use SDK: macosx$SDK_VER"
+
+      - name: Prepare render thread and Immix runtime
+        shell: pwsh
+        env:
+          RENDER_COMPONENTS: ${{ steps.platform.outputs.components }}
+          REBUILD_ARGS: ${{ steps.platform.outputs.rebuild_args }}
+        run: |
+          # 环境变量是单条字符串，PowerShell 不会自动按逗号拆成 [string[]]，
+          # 不 split 的话 ValidateSet 会把整串当成一个非法组件。
+          $components = $env:RENDER_COMPONENTS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+          ./tools/setup-novaflare-render-dependencies.ps1 -Component $components
+          $rebuildArgs = $env:REBUILD_ARGS -split '\s+' | Where-Object { $_ }
+          & haxelib run lime rebuild @rebuildArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Lime native rebuild failed' }
+
+      - name: Extract current version
+        id: get_version
+        shell: bash
+        run: |
+          CURRENT_VERSION=$(sed -n 's/.*build-number="\([^"]*\)".*/\1/p' Project.xml)
+          if [ -z "$CURRENT_VERSION" ]; then
+            echo "::error::在 Project.xml 中未找到 build-number 属性"
+            exit 1
+          fi
+          echo "current_version=$CURRENT_VERSION" >> $GITHUB_OUTPUT
 
       # -always 让 hxcpp 每轮都去查内容 hash，而不是先按 mtime 判断"这个 .obj 是不是新的"。
       # 已编过的文件由 hash 命中、直接跳过，压根不调编译器。
