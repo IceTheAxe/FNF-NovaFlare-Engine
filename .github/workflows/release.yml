@@ -135,11 +135,7 @@ jobs:
             artifactName: linux-x86_64
             artifactPath: export/release/linux/bin/*
 
-          - name: Linux ARM64
-            os: ubuntu-latest
-            buildArgs: linux -arm64 -D HXCPP_ARM64
-            artifactName: linux-arm64
-            artifactPath: export/release/linux/bin/*
+          # Linux ARM64 暂时停用（ARM runner 的 setup-haxe 不可用，x86_64 上 rebuild 失败）。
 
           - name: macOS ARM64
             os: macos-latest
@@ -201,13 +197,6 @@ jobs:
           name: linux-x86_64
           path: artifacts/linux-x86_64
 
-      - name: Download Linux ARM64 build
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: linux-arm64
-          path: artifacts/linux-arm64
-
       - name: Download macOS ARM64 build
         continue-on-error: true
         uses: actions/download-artifact@v4
@@ -260,7 +249,6 @@ jobs:
 
           pack windows-x86_64    "${{ env.PROJECT_NAME }}-Windows-x86_64-V$VERSION_NAME.zip"
           pack linux-x86_64      "${{ env.PROJECT_NAME }}-Linux-x86_64-V$VERSION_NAME.zip"
-          pack linux-arm64       "${{ env.PROJECT_NAME }}-Linux-arm64-V$VERSION_NAME.zip"
           pack macos-arm64       "${{ env.PROJECT_NAME }}-macOS-arm64-V$VERSION_NAME.zip"
           pack macos-x86_64      "${{ env.PROJECT_NAME }}-macOS-x86_64-V$VERSION_NAME.zip"
 

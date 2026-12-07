@@ -150,9 +150,9 @@ jobs:
               ;;
             "Linux ARM64")
               COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
-              # 这个目标跑在 ubuntu-24.04-arm 上（见 build-all.yml）。lime 的 linux 平台
-              # 不认 -arm64 作为架构切换，rebuild 靠宿主架构走 ARM64 分支；
-              # 在 x86_64 runner 上会落到 hxcpp 的 M32 兜底（-m32）并缺 32 位 libc 头。
+              # 目标暂时停用：ARM runner 的 setup-haxe 装不了 Haxe；
+              # x86_64 runner 上 lime 的 linux 平台不认 -arm64，会落到 M32 兜底。
+              # 重新启用前先解决 runner/toolchain（见 build-all.yml）。
               REBUILD="linux -arm64 -release"
               LAYOUTS=true
               ;;
@@ -224,9 +224,9 @@ jobs:
             libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libxext-dev libxi-dev \
             libxrandr-dev libxinerama-dev libxcursor-dev libpulse-dev libudev-dev libxkbcommon-dev
 
-      # Linux ARM64 跑在原生 ARM runner 上。lime 的 linux/arm64 rebuild 分支会显式用
-      # aarch64-linux-gnu-* 工具链，并走 SDL 的 rpi 配置（DRM/GBM/EGL/GLES），
-      # 这些包不在默认镜像里，必须先装。
+      # Linux ARM64 目标暂时停用（见 build-all.yml）。重新启用时需要：
+      # 原生 ARM runner + 下面这些依赖（lime 的 linux/arm64 rebuild 会显式用
+      # aarch64-linux-gnu-* 工具链，并走 SDL 的 rpi 配置：DRM/GBM/EGL/GLES）。
       - name: Install Linux ARM64 native dependencies
         if: inputs.name == 'Linux ARM64'
         run: |

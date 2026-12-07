@@ -39,11 +39,9 @@ jobs:
             artifactName: ci-linux-x86_64
             artifactPath: export/release/linux/bin/*
 
-          - name: Linux ARM64
-            os: ubuntu-24.04-arm
-            buildArgs: linux -arm64 -D HXCPP_ARM64
-            artifactName: ci-linux-arm64
-            artifactPath: export/release/linux/bin/*
+          # Linux ARM64 暂时停用：ARM runner 上 setup-haxe 装不了 Haxe（没有可用的
+          # linux-arm64 分发/动作支持），x86_64 上 lime rebuild 又会落到 M32 兜底。
+          # 等 runner/toolchain 方案确定后再加回来。
 
           - name: macOS ARM64
             os: macos-latest
