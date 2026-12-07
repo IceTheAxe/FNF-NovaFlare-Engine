@@ -150,9 +150,9 @@ jobs:
               ;;
             "Linux ARM64")
               COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
-              # lime 的 linux 平台不认 -arm64：在 x86_64 runner 上会落到 hxcpp 的
-              # M32 兜底（-m32），缺 32 位 libc 头直接失败。这个目标必须跑在
-              # ARM64 runner（ubuntu-24.04-arm）上，或改为交叉编译工具链。
+              # 这个目标跑在 ubuntu-24.04-arm 上（见 build-all.yml）。lime 的 linux 平台
+              # 不认 -arm64 作为架构切换，rebuild 靠宿主架构走 ARM64 分支；
+              # 在 x86_64 runner 上会落到 hxcpp 的 M32 兜底（-m32）并缺 32 位 libc 头。
               REBUILD="linux -arm64 -release"
               LAYOUTS=true
               ;;
@@ -223,6 +223,16 @@ jobs:
           sudo apt-get install -y libvlc-dev libvlccore-dev pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev \
             libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libxext-dev libxi-dev \
             libxrandr-dev libxinerama-dev libxcursor-dev libpulse-dev libudev-dev libxkbcommon-dev
+
+      # Linux ARM64 跑在原生 ARM runner 上。lime 的 linux/arm64 rebuild 分支会显式用
+      # aarch64-linux-gnu-* 工具链，并走 SDL 的 rpi 配置（DRM/GBM/EGL/GLES），
+      # 这些包不在默认镜像里，必须先装。
+      - name: Install Linux ARM64 native dependencies
+        if: inputs.name == 'Linux ARM64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-aarch64-linux-gnu binutils-aarch64-linux-gnu \
+            libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev libdbus-1-dev
 
       - name: Check GameAnalytics credentials
         if: github.repository == 'NovaFlare-Engine-Concentration/FNF-NovaFlare-Engine' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)

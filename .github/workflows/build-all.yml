@@ -40,7 +40,7 @@ jobs:
             artifactPath: export/release/linux/bin/*
 
           - name: Linux ARM64
-            os: ubuntu-latest
+            os: ubuntu-24.04-arm
             buildArgs: linux -arm64 -D HXCPP_ARM64
             artifactName: ci-linux-arm64
             artifactPath: export/release/linux/bin/*
