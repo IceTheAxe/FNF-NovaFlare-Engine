@@ -137,26 +137,30 @@ jobs:
 
           # Linux ARM64 暂时停用（ARM runner 的 setup-haxe 不可用，x86_64 上 rebuild 失败）。
 
+          # macOS 分流与 build-all / FE 一致：x86_64 产物走 Intel runner（原生编译，
+          # 也不与 ARM64 job 抢 M1 槽位）；arm64 产物用显式 macos-15。
           - name: macOS ARM64
-            os: macos-latest
+            os: macos-15
             buildArgs: mac -arm64 -D HXCPP_ARM64
             artifactName: macos-arm64
             artifactPath: export/release/macos/bin/*
 
           - name: macOS x86_64
-            os: macos-26
+            os: macos-15-intel
             buildArgs: mac -64 -D HXCPP_M64
             artifactName: macos-x86_64
             artifactPath: export/release/macos/bin/*
 
+          # Android / iOS 与 macOS 抢同一批 arm64 runner；交叉编到 arm64 设备与
+          # runner 架构无关，放 Intel 上更稳。
           - name: Android
-            os: macos-latest
+            os: macos-15-intel
             buildArgs: android
             artifactName: android-arm64
             artifactPath: export/release/android/bin/app/build/outputs/apk/release/*.apk
 
           - name: iOS
-            os: macos-latest
+            os: macos-15-intel
             buildArgs: ios -arm64 -nosign
             artifactName: ios-arm64
             artifactPath: export/release/ios/build/Release-iphoneos/*.ipa

@@ -11,11 +11,19 @@ $ErrorActionPreference = 'Stop'
 $workspace = Split-Path -Parent $PSScriptRoot
 
 function Find-DependencyRoot([string]$name, [string]$marker) {
-    foreach ($line in (& haxelib path $name)) {
+    # 杂交库把 lime / openfl 的渲染特性合进了源码：这两侧不查路径、也不打补丁
+    if ($HybridLibs -and ($name -eq 'lime' -or $name -eq 'openfl')) {
+        return ''
+    }
+    foreach ($line in (& haxelib path $name 2>$null)) {
         if ([string]::IsNullOrWhiteSpace($line) -or $line.StartsWith('-')) { continue }
         $candidate = $line.Trim()
-        foreach ($root in @($candidate, (Split-Path -Parent $candidate))) {
-            if ($root -and (Test-Path -LiteralPath (Join-Path $root $marker) -PathType Leaf)) {
+        # haxelib 出错时会把错误文本写进输出，只认真实存在的目录
+        if (-not [System.IO.Directory]::Exists($candidate)) { continue }
+        $parent = Split-Path -Parent $candidate
+        foreach ($root in @($candidate, $parent)) {
+            if ([string]::IsNullOrWhiteSpace($root) -or -not [System.IO.Directory]::Exists($root)) { continue }
+            if (Test-Path -LiteralPath (Join-Path $root $marker) -PathType Leaf) {
                 return (Resolve-Path -LiteralPath $root).Path
             }
         }
@@ -24,6 +32,8 @@ function Find-DependencyRoot([string]$name, [string]$marker) {
 }
 
 function Test-DependencyPatch([string]$root, [string]$patchName, [string[]]$gitOptions = @()) {
+    # 杂交模式下的 lime / openfl 没有路径，按未安装处理
+    if ([string]::IsNullOrEmpty($root)) { return $false }
     $previousErrorAction = $ErrorActionPreference
     try {
         $ErrorActionPreference = 'Continue'
@@ -36,6 +46,8 @@ function Test-DependencyPatch([string]$root, [string]$patchName, [string[]]$gitO
 }
 
 function Install-DependencyPatch([string]$root, [string]$patchName, [string]$marker, [switch]$NormalizeLineEndings) {
+    # 杂交模式下的 lime / openfl 没有路径，什么都不装
+    if ([string]::IsNullOrEmpty($root)) { return }
     $patch = Join-Path $PSScriptRoot $patchName
     if ($marker -and (Test-Path -LiteralPath (Join-Path $root $marker) -PathType Leaf)) {
         & git -C $root apply --reverse --check `
@@ -62,8 +74,8 @@ function Install-DependencyPatch([string]$root, [string]$patchName, [string]$mar
 # 等特性直接合进源码，旧 patch 的字节内容不再匹配。这里只短路这两侧的写入，
 # Test-DependencyPatch / Install-DependencyPatch 本身的幂等逻辑一行都不动。
 function Install-HybridAwareDependencyPatch([string]$root, [string]$patchName, [string]$marker = '', [switch]$NormalizeLineEndings) {
-    if ($HybridLibs) {
-        Write-Output "Skipped $patchName in $root (hybrid lime/openfl provides this feature)"
+    # 杂交库把这两侧的渲染特性合进了源码，不再写入
+    if ($HybridLibs -or [string]::IsNullOrEmpty($root)) {
         return
     }
     Install-DependencyPatch $root $patchName $marker -NormalizeLineEndings:$NormalizeLineEndings
@@ -298,6 +310,10 @@ try {
         } else {
             Install-HybridAwareDependencyPatch $lime $stableUpdatePacingPatch ''
         }
+    }
+
+    if ($HybridLibs) {
+        Write-Output 'Hybrid lime/openfl: lime and openfl patches are provided by the library branches'
     }
 }
 finally {

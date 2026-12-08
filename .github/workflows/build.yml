@@ -131,8 +131,9 @@ jobs:
       #  - Windows 额外要 GenerationalGC + Resolution
       #  - Android 额外要 ImmixMark / Resolution / Android16K / CairoGC
       #  - iOS 与桌面 macOS 只留 ImmixReclaim / RenderThreadRepair / ImageCoordinates
-      # rebuild 参数按各平台实际验证过的写法给：Windows/Linux 带 -64，
-      # macOS/iOS 走 -release，Android 不带 arch（由 Project.xml 的 android 段决定）。
+      #
+      # lime 的原生库由杂交库分支的 CI 构建并随库发布，这里只决定 hxcpp / iris / flixel
+      # 三侧要打哪些补丁，不再有 rebuild 参数。
       - name: Resolve platform extras
         id: platform
         shell: bash
@@ -140,12 +141,10 @@ jobs:
           case "${{ inputs.name }}" in
             Windows)
               COMPONENTS="GenerationalGC,ImmixReclaim,RenderThreadRepair,ImageCoordinates,Resolution"
-              REBUILD="windows -64"
               LAYOUTS=true
               ;;
             Linux)
               COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
-              REBUILD="linux -64 -release"
               LAYOUTS=true
               ;;
             "Linux ARM64")
@@ -153,23 +152,19 @@ jobs:
               # 目标暂时停用：ARM runner 的 setup-haxe 装不了 Haxe；
               # x86_64 runner 上 lime 的 linux 平台不认 -arm64，会落到 M32 兜底。
               # 重新启用前先解决 runner/toolchain（见 build-all.yml）。
-              REBUILD="linux -arm64 -release"
               LAYOUTS=true
               ;;
             "macOS ARM64"|"macOS x86_64")
               COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
-              REBUILD="mac -release"
               LAYOUTS=true
               ;;
             Android)
               COMPONENTS="GenerationalGC,ImmixReclaim,ImmixMark,RenderThreadRepair,ImageCoordinates,Resolution,Android16K,CairoGC"
-              REBUILD="lime android"
               LAYOUTS=true
               ;;
             iOS)
               # iOS 的 origin_editors 定义为 desktop || android，iOS 不编编辑器，不需要布局。
               COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
-              REBUILD="ios -release"
               LAYOUTS=false
               ;;
             *)
@@ -178,10 +173,8 @@ jobs:
               ;;
           esac
           echo "components=$COMPONENTS" >> "$GITHUB_OUTPUT"
-          echo "rebuild_args=$REBUILD" >> "$GITHUB_OUTPUT"
           echo "origin_layouts=$LAYOUTS" >> "$GITHUB_OUTPUT"
           echo "render 组件: $COMPONENTS"
-          echo "lime rebuild: $REBUILD"
           echo "需要 Origin 布局: $LAYOUTS"
 
       - name: Setup Android NDK
@@ -244,9 +237,9 @@ jobs:
       #   nf-hxcpp-<os>-<arch>-<slug>-<hmm.json hash>-<run_id>   滚动 key
       #   nf-deps-<os>-<slug>-<hmm.json hash>                    内容 key，依赖没变就不重复上传
       #
-      # key 里必须带 slug：Android / iOS / macOS ARM64 都跑在 macos-latest 上，
-      # 而 runner.arch 对它们是同一个值（宿主架构），光靠 os+arch 区分不开 ——
-      # 几个目标会抢同一个 key，只有一个 save 得进去，其余的全白编。
+      # key 里必须带 slug：Android / iOS / macOS ARM64 分在 macos-15-intel 与 macos-15 上，
+      # 但 runner.arch 对它们都是宿主架构（Intel 上是 x64、arm64 runner 上是 arm64），
+      # 光靠 os+arch 区分不开 —— 几个目标会抢同一个 key，只有一个 save 得进去，其余的全白编。
       #
       # 另有一条"绕过"规则：dependencies_to_update 里点名了当前 target（或 all）时
       # 必须跳过依赖缓存 —— 缓存里的 export/ 就是上一次编出来的中间产物，
@@ -464,12 +457,12 @@ jobs:
           echo "MACOSX_VER=$SDK_VER" >> "$GITHUB_ENV"
           echo "hxcpp will use SDK: macosx$SDK_VER"
 
-      - name: Prepare render thread and Immix runtime
+      - name: Apply render dependency patches
         uses: ./.github/actions/setup-nf-render-deps
         with:
           components: ${{ steps.platform.outputs.components }}
-          rebuild-args: ${{ steps.platform.outputs.rebuild_args }}
-          # hmm.json 已钉到杂交 lime/openfl，渲染特性在源码里，跳过旧补丁。
+          # hmm.json 已钉到杂交 lime/openfl：渲染特性与 ndll 都在库分支里，
+          # 只处理 hxcpp / iris / flixel 三侧，不重编 lime。
           hybrid-libs: true
 
       - name: Extract current version

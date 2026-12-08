@@ -28,14 +28,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # 移动端与 macOS 抢同一批 arm64 runner，经常拿不到机器；交叉编到 arm64
+          # 设备与 runner 架构无关，放 Intel 上更稳。
           - name: Android
-            os: macos-latest
+            os: macos-15-intel
             buildArgs: android
             artifactName: mobile-android-arm64
             artifactPath: export/release/android/bin/app/build/outputs/apk/release/*.apk
 
           - name: iOS
-            os: macos-latest
+            os: macos-15-intel
             buildArgs: ios -arm64 -nosign
             artifactName: mobile-ios-arm64
             artifactPath: export/release/ios/build/Release-iphoneos/*.ipa

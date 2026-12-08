@@ -43,26 +43,31 @@ jobs:
           # linux-arm64 分发/动作支持），x86_64 上 lime rebuild 又会落到 M32 兜底。
           # 等 runner/toolchain 方案确定后再加回来。
 
+          # macOS 分流与 FE 一致：x86_64 产物走 Intel runner（原生编译更快，也不与
+          # ARM64 job 抢同一批 M1 槽位）；arm64 产物用显式 macos-15，避开 macos-latest
+          # 那个更拥挤的标签。
           - name: macOS ARM64
-            os: macos-latest
+            os: macos-15
             buildArgs: mac -arm64 -D HXCPP_ARM64
             artifactName: ci-macos-arm64
             artifactPath: export/release/macos/bin/*
 
           - name: macOS x86_64
-            os: macos-26
+            os: macos-15-intel
             buildArgs: mac -64 -D HXCPP_M64
             artifactName: ci-macos-x86_64
             artifactPath: export/release/macos/bin/*
 
+          # Android / iOS 与 macOS 抢同一批 arm64 runner，经常拿不到机器；
+          # 交叉编到 arm64 设备与 runner 架构无关，放 Intel 上更稳。
           - name: Android
-            os: macos-latest
+            os: macos-15-intel
             buildArgs: android
             artifactName: ci-android-arm64
             artifactPath: export/release/android/bin/app/build/outputs/apk/release/*.apk
 
           - name: iOS
-            os: macos-latest
+            os: macos-15-intel
             buildArgs: ios -arm64 -nosign
             artifactName: ci-ios-arm64
             artifactPath: export/release/ios/build/Release-iphoneos/*.ipa

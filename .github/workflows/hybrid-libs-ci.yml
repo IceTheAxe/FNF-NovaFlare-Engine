@@ -73,11 +73,10 @@ jobs:
         shell: pwsh
         run: ./tools/setup-hxcpp-callback-handoff.ps1 -VerifyOnly
 
-      - name: Prepare render thread and Immix runtime
+      - name: Apply render dependency patches
         uses: ./.github/actions/setup-nf-render-deps
         with:
           components: 'GenerationalGC,ImmixReclaim,RenderThreadRepair,ImageCoordinates,Resolution'
-          rebuild-args: 'windows -64'
           hybrid-libs: true
 
       - name: Compile

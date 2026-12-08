@@ -1,22 +1,23 @@
 name: Setup NovaFlare render dependencies
-description: 给 hxcpp / iris / flixel 打渲染补丁（杂交库模式下跳过 lime/openfl 侧），并重编 lime 原生库。
+description: 给 hxcpp / iris / flixel 打渲染补丁。杂交库模式下 lime / openfl 的渲染特性已内置于库分支，这两侧完全不接触，也不再重编 lime 原生库。
 
 inputs:
   components:
     description: '逗号分隔的渲染补丁组件，例如 GenerationalGC,ImmixReclaim,RenderThreadRepair'
     required: true
-  rebuild-args:
-    description: '传给 haxelib run lime rebuild 的参数，例如 windows -64'
-    required: true
   hybrid-libs:
-    description: 'true 时 lime/openfl 特性已内置于杂交库，只跳过这两侧的 patch'
+    description: 'true 时 lime / openfl 特性由杂交库提供，只处理 hxcpp / iris / flixel 三侧'
     required: false
-    default: 'false'
+    default: 'true'
+  rebuild-args:
+    description: '给了才重编 lime 原生库，例如 windows -64；杂交库自带 ndll 时留空'
+    required: false
+    default: ''
 
 runs:
   using: composite
   steps:
-    - name: Prepare render thread and Immix runtime
+    - name: Apply render dependency patches
       shell: pwsh
       env:
         RENDER_COMPONENTS: ${{ inputs.components }}
@@ -32,6 +33,10 @@ runs:
         } else {
           ./tools/setup-novaflare-render-dependencies.ps1 -Component $components
         }
-        $rebuildArgs = $env:REBUILD_ARGS -split '\s+' | Where-Object { $_ }
-        & haxelib run lime rebuild @rebuildArgs
-        if ($LASTEXITCODE -ne 0) { throw 'Lime native rebuild failed' }
+
+        # 杂交库的 ndll 由库分支的 CI 构建，引擎不再重编；只有显式给了参数才编。
+        if ($env:REBUILD_ARGS) {
+          $rebuildArgs = $env:REBUILD_ARGS -split '\s+' | Where-Object { $_ }
+          & haxelib run lime rebuild @rebuildArgs
+          if ($LASTEXITCODE -ne 0) { throw 'Lime native rebuild failed' }
+        }
