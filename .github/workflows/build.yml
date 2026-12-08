@@ -318,6 +318,14 @@ jobs:
           haxelib --global git hmm https://github.com/NovaFlare-Engine-haxelib/hmm-3.1.0 70aca779a9d374a6e6b83c18715a3991a147ca37 --skip-dependencies --quiet
           haxelib --global run hmm install
 
+          # hmm 用 --skip-dependencies 装 git 库，lime 自己 haxelib.json 里的依赖不会
+          # 被带上；缺了它们 `haxelib path lime` 直接报错（例如 StageWebView 未安装），
+          # 于是 `haxelib run lime` 一律失败。
+          haxelib install native-desktop 1.2.2 --quiet
+          haxelib install native-ipc 1.0.0 --quiet
+          haxelib install StageWebView 1.1.2 --quiet
+          haxelib install wsproto 1.2.0 --quiet
+
           # 缓存的 haxelib git checkout 会漂到上游默认分支，即使 hmm.json 钉了 commit。
           # 这几个库每次装完都无条件钉一遍，不看缓存：
           # - polymod：NF 的加载器补丁
@@ -381,10 +389,6 @@ jobs:
 
       - name: Configure Android
         if: inputs.name == 'Android'
-        # 仓库根有 .haxelib（hmm 的项目本地仓库），haxelib 会优先用它，而 lime 只装在
-        # 全局仓库里，在那里跑 `haxelib run lime` 会报 Could not find haxelib "lime"。
-        # lime config 写的是用户级配置，与工作目录无关，所以在临时目录执行。
-        working-directory: ${{ runner.temp }}
         run: |
           haxelib run lime config ANDROID_SDK "$ANDROID_HOME"
           haxelib run lime config ANDROID_NDK_ROOT "$ANDROID_NDK_HOME"
