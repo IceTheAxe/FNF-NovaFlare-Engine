@@ -1,6 +1,6 @@
 Graphics => Graphics
 
-stableUpdatePacing => Uses more CPU to reduce TPS fluctuations.
+stableUpdatePacing => Off leaves the wait to the main loop. Lime spins a fixed 1 ms margin before a frame. NF grows its reserve when a wait ends late, and takes it back while the waits keep ending on time.
 
 gameQuality => Change game quality for screen
 minImageCompressionSize => Apply the ratio at this original longest side or above.

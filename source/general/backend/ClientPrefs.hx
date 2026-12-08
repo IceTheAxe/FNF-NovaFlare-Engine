@@ -24,7 +24,9 @@ import general.shaders.MobileShaderConverter;
 
 	// General
 	public var framerate:Int = 1000;
-	public var stableUpdatePacing:Bool = false;
+	// 'off' leaves the wait before a frame to the main loop profile, 'lime' spins the runtime's
+	// fixed margin, 'nf' spins an adaptive reserve that grows when a wait ends late
+	public var stableUpdatePacing:String = 'off';
 	public var drawFramerate:Int = 1000;
 	public var lockRender:Bool = true;
 	public var renderThread:Bool = true;
@@ -575,17 +577,40 @@ class ClientPrefs
 		#end
 	}
 
+	public static final STABLE_UPDATE_PACING_VALUES:Array<String> = ['off', 'lime', 'nf'];
+
+	/**
+		The window's pacing mode for a stored value: `off` 0, `lime` 1, `nf` 2.
+	**/
+	public static function stableUpdatePacingMode(value:String):Int
+	{
+		final index:Int = STABLE_UPDATE_PACING_VALUES.indexOf(value);
+		return index < 0 ? 0 : index;
+	}
+
 	public static function loadStableUpdatePacingPreference(savedData:Dynamic):Void
 	{
 		final saved:Dynamic = savedData == null ? null : Reflect.field(savedData, 'stableUpdatePacing');
-		data.stableUpdatePacing = Std.isOfType(saved, Bool) ? saved : defaultData.stableUpdatePacing;
+		if (Std.isOfType(saved, Bool))
+		{
+			// Older saves kept a switch, which turned the adaptive pacing on
+			data.stableUpdatePacing = saved ? 'nf' : 'off';
+		}
+		else if (Std.isOfType(saved, String) && STABLE_UPDATE_PACING_VALUES.contains(saved))
+		{
+			data.stableUpdatePacing = saved;
+		}
+		else
+		{
+			data.stableUpdatePacing = defaultData.stableUpdatePacing;
+		}
 	}
 
 	public static function applyStableUpdatePacingPreference():Void
 	{
 		#if (cpp && (desktop || android))
 		final window = FlxG.stage?.window;
-		if (window != null) window.stableUpdatePacing = data.stableUpdatePacing;
+		if (window != null) window.stableUpdatePacing = stableUpdatePacingMode(data.stableUpdatePacing);
 		#end
 	}
 

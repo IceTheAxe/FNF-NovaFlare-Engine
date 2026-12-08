@@ -40,7 +40,8 @@ class GraphicsGroup extends OptionCata
 		addOption(option);
 
 		#if (cpp && (desktop || android))
-		var option:Option = new Option(this, 'stableUpdatePacing', BOOL);
+		var option:Option = new Option(this, 'stableUpdatePacing', STRING,
+			[ClientPrefs.STABLE_UPDATE_PACING_VALUES, ['Off', 'Lime', 'NF adaptive']]);
 		addOption(option);
 		option.onChange = ClientPrefs.applyStableUpdatePacingPreference;
 		#end

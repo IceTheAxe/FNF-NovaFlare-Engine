@@ -1,6 +1,6 @@
 Graphics => 图形设置
 
-stableUpdatePacing => 占用更多的 CPU 减少 TPS 波动
+stableUpdatePacing => 关闭时交给主循环决定；Lime 在每帧前固定自旋 1 毫秒；NF 自适应，唤醒迟到时自动加大预留，准时后逐步收回。
 
 gameQuality => 更改屏幕的游戏画面质量
 minImageCompressionSize => 原图最长边达标才按比例缩放。
