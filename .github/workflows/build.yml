@@ -374,7 +374,10 @@ jobs:
               echo "restored .current for $library"
             fi
           done
-          ls -a .haxelib/lime | head -6
+          echo "cwd: $(pwd)"
+          echo "haxelib config: $(haxelib config 2>&1 | head -1)"
+          echo "lime .current: $(cat .haxelib/lime/.current 2>&1)"
+          echo "lime path: $(haxelib path lime 2>&1 | head -3 | tr '\n' ' ')"
 
       - name: Configure Android
         if: inputs.name == 'Android'
