@@ -6,17 +6,6 @@ name: Hybrid lime/openfl CI
 
 on:
   workflow_dispatch:
-    inputs:
-      lime-ref:
-        description: 'IceTheAxe/lime 的 ref'
-        required: false
-        default: 'NF-Lime-8.4.0-sync'
-        type: string
-      openfl-ref:
-        description: 'TieGao/openfl 的 ref'
-        required: false
-        default: 'NF-OpenFL-9.6.0-sync'
-        type: string
 
 permissions:
   contents: read
@@ -55,9 +44,7 @@ jobs:
           echo "HAXELIB_ROOT=C:/haxelib" >> "$GITHUB_ENV"
           echo "haxelib root: C:/haxelib"
 
-      # 先把 hmm.json 里的 43 个 git 依赖装进项目本地 .haxelib，
-      # 随后再把 lime/openfl 替换成杂交 checkout —— 不能直接让 hmm 装完就算，
-      # 否则用的还是 8.3.0 / 9.5.0 那套需要打补丁的库。
+      # hmm.json 已钉到杂交 lime/openfl 分支，hmm install 直接装出需要的源码。
       - name: Install Libraries
         shell: bash
         run: |
@@ -65,31 +52,6 @@ jobs:
           haxelib setup "$HAXELIB_ROOT"
           haxelib --global git hmm https://github.com/NovaFlare-Engine-haxelib/hmm-3.1.0 70aca779a9d374a6e6b83c18715a3991a147ca37 --skip-dependencies --quiet
           haxelib --global run hmm install
-
-      # haxelib 4.x 的 HAXELIB_PATH 只认单个仓库路径（分号会被当成路径的一部分），
-      # 所以让项目本地 .haxelib 同时容纳 hmm 装的库与下面的杂交 lime/openfl。
-      - name: Point HAXELIB_PATH at local dependency repo
-        shell: bash
-        run: |
-          rm -rf .haxelib/lime/git .haxelib/openfl/git
-          echo "HAXELIB_PATH=${GITHUB_WORKSPACE}/.haxelib" >> "$GITHUB_ENV"
-          echo "HAXELIB_PATH=$GITHUB_WORKSPACE/.haxelib"
-
-      - name: Checkout hybrid lime
-        uses: actions/checkout@main
-        with:
-          repository: IceTheAxe/lime
-          ref: ${{ inputs.lime-ref }}
-          path: .haxelib/lime/git
-          # lime 的原生编译依赖 project/lib 下的 cairo / curl / efsw 等子模块。
-          submodules: recursive
-
-      - name: Checkout hybrid openfl
-        uses: actions/checkout@main
-        with:
-          repository: TieGao/openfl
-          ref: ${{ inputs.openfl-ref }}
-          path: .haxelib/openfl/git
 
       - name: Verify hybrid checkout
         shell: bash
@@ -99,6 +61,8 @@ jobs:
           echo "openfl at: $(haxelib path openfl | head -1)"
           echo "lime HEAD:   $(git -C .haxelib/lime/git rev-parse HEAD)"
           echo "openfl HEAD: $(git -C .haxelib/openfl/git rev-parse HEAD)"
+          echo "lime branch:   $(git -C .haxelib/lime/git rev-parse --abbrev-ref HEAD)"
+          echo "openfl branch: $(git -C .haxelib/openfl/git rev-parse --abbrev-ref HEAD)"
 
       # Origin 编辑器（谱面/舞台/相机）的布局 XML 不在仓库里，宏会在编译期读取。
       - name: Fetch Origin editor source layouts

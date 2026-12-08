@@ -11,15 +11,15 @@
       "name": "lime",
       "type": "git",
       "dir": null,
-      "ref": "main",
-      "url": "https://github.com/NovaFlare-Engine-haxelib/lime-8.3.0"
+      "ref": "nf-haxelib",
+      "url": "https://github.com/IceTheAxe/lime.git"
     },
     {
       "name": "openfl",
       "type": "git",
       "dir": null,
-      "ref": "main",
-      "url": "https://github.com/NovaFlare-Engine-haxelib/openfl-9.5.0"
+      "ref": "nf-haxelib",
+      "url": "https://github.com/TieGao/openfl.git"
     },
     {
       "name": "flixel",

@@ -469,8 +469,8 @@ jobs:
         with:
           components: ${{ steps.platform.outputs.components }}
           rebuild-args: ${{ steps.platform.outputs.rebuild_args }}
-          # 默认 false：本 worker 用 hmm.json 钉的 lime/openfl，仍需逐补丁安装。
-          hybrid-libs: false
+          # hmm.json 已钉到杂交 lime/openfl，渲染特性在源码里，跳过旧补丁。
+          hybrid-libs: true
 
       - name: Extract current version
         id: get_version
