@@ -13,9 +13,11 @@
 
 | 仓库 | 分支 | 最新提交 | 状态 |
 |---|---|---|---|
-| `D:/NF-forks/lime` | `NF-Lime-8.4.0-sync` | `7e1044665` | 原生库编译通过，11.8MB `lime.ndll`；远程 CI 验证中 |
-| `D:/NF-forks/openfl` | `NF-OpenFL-9.6.0-sync` | `a130d9865` | Haxe 类型检查通过（纯 Haxe，无原生）；`nf-haxelib` 已发布 |
-| `F:/FNF-NovaFlare-Engine` | 工作区 | — | 用上面两个库完整构建成功，`NovaFlare Engine.exe` 150MB |
+| `D:/NF-forks/lime` | `NF-Lime-8.4.0-sync` | `7be2fbb2a` | 远程 CI 五平台全绿，`nf-haxelib` 已发布（`8edacb6536`） |
+| `D:/NF-forks/openfl` | `NF-OpenFL-9.6.0-sync` | `7afa88865` | 远程 CI 全绿，`nf-haxelib` 已发布（`0aaec02a50`） |
+| `F:/FNF-NovaFlare-Engine` | `remigrate/upstream-3da8af7c` | `fe9755fa` | `hmm.json` 钉两边 `nf-haxelib`，已推送远程 |
+
+- 本地验证基线不变：lime 单测工程、openfl XML 测试工程、NF 引擎三处类型检查全部 `exit=0`；lime ndll 与引擎完整构建成功。
 
 - lime 单测工程、openfl XML 测试工程、NF 引擎三处类型检查全部 `exit=0`。
 - 原生编译：lime ndll 成功；引擎链接成功（18 分钟，release）。
@@ -24,8 +26,9 @@
 
 ### 1.2 还差什么（按重要性）
 
-1. openfl `nf-port` 里超出上游 8.4.0 的 44 个提交尚未评估。
-2. 渲染线程、GL 批处理、分辨率缩放等运行期场景仍待覆盖。
+1. `stableUpdatePacing` 仍落到空实现，待定补法（见 5.1）。
+2. openfl 17 个独立修复已移植 13 个；Dictionary 弱键与 Keyboard keyCode 四项因本地是上一代实现暂缓（见 5.2）。
+3. 渲染线程、GL 批处理、分辨率缩放等运行期场景仍待覆盖。
 
 ---
 
@@ -78,6 +81,10 @@ openfl：`Context3DQuadBatch` / `Context3DTileVertices` / `Context3DTriangleBatc
 | lime `e97ed0eec` | 精简 CI 的 Linux / Android / iOS 构建参数对齐全量 `main.yml` |
 | lime `890fc44d1` | 修复 `hl_gl_unmap_buffer`：去掉合并残留的渲染线程片段，恢复上游的空指针守卫实现 |
 | lime `7e1044665` | 修复 `draw_buffers`：去掉重复的填充循环与多余的闭合括号 |
+| lime `7b9a55bed` | 修复 `get_buffer_sub_data` 的渲染线程分支改走 GLES 映射兜底；发布 job 的 `ls-remote` 在 source 仓库内查询 |
+| lime `62d825d6d` / `7be2fbb2a` | 精简 CI 的 mac / android / iOS job 统一用 `macos-15-intel` |
+| openfl `75dbb4aea` | 移植上游 9.6.0 的 13 个独立运行时修复 |
+| openfl `7afa88865` | 修复 `nf-haxelib` 发布：`ls-remote` 在 source 仓库内查询 |
 | openfl `7fb14b6c4` | 并入 NF 9.5.0 渲染更新，补 4 个缺失文件 |
 | openfl `829a30bf9` | 接入 NF 精简 CI 类型检查 |
 | openfl `a130d9865` | 精简 CI 成功后发布 nf-haxelib 库分支（本地，待推） |
@@ -144,7 +151,10 @@ F:/FNF-NovaFlare-Engine/_build/build-nf-merged.sh
 - `nf-haxelib` 分支是**库形态**：CI 成功后由 `publish-library` job 从开发分支打包推送；lime 包只留 haxelib 根文件 + `ndll/` + `templates/`，去掉 `.github/` 与 `project/`；openfl 包去掉 `.github/` 与 `tests/`。库分支无 workflow，push 不会回触发 CI。
 - 引擎 `hmm.json` 的 lime / openfl 必须钉在两边仓库的 `nf-haxelib` 分支，不能直接钉开发分支；引擎只消费库分支成品。
 - 引擎把补丁步骤抽成 `.github/actions/setup-nf-render-deps/action.yml`；`setup-novaflare-render-dependencies.ps1 -HybridLibs` 跳过 lime/openfl 侧补丁，保留 hxcpp / iris / flixel；`hybrid-libs-ci.yml` 手动触发 Windows 杂交库构建。
-- 首轮精简 CI：openfl success；lime 的 Linux / Android / iOS rebuild 失败，已按全量 `main.yml` 对齐参数修复（Linux 补 g++-12/CXX，Android 补 `-release` 与 `lime config -eval`，iOS 去掉 `-nocffi` 并加 `-clean`）。修复后的 run 成功后才会发布 `nf-haxelib`，引擎此时才推。
+- 首轮精简 CI：openfl success；lime 的 Linux / Android / iOS rebuild 失败，已按全量 `main.yml` 对齐参数修复（Linux 补 g++-12/CXX，Android 补 `-release` 与 `lime config -eval`，iOS 去掉 `-nocffi` 并加 `-clean`）。
+- 收敛后的状态（run `48066673752`）：lime 五个平台 rebuild 全 success 并发布 `nf-haxelib`；openfl 类型检查与发布全 success。引擎已推送。
+- 发布 job 的远程分支判断原写在非仓库目录（`git ls-remote` 缺 `-C source`），远程已有 `nf-haxelib` 时会误走 orphan 分支、推送被拒；两边已修。
+- `hybrid-libs-ci.yml` 无法在重搬分支上手动触发：`workflow_dispatch` 要求 workflow 文件已存在于默认分支（`main`），合并前只能用本地 `tc.py` 验证引擎侧。
 
 ---
 
@@ -165,6 +175,15 @@ F:/FNF-NovaFlare-Engine/_build/build-nf-merged.sh
 **高风险，需单独评估（11，与 NF 渲染/图形改动交叉）**：`10583cd24`、`cd563522e`、`87cde82a6`、`889c5b0ab`、`17e621e86`（CairoGraphics 渐变/表面），`71a893370`、`e1eaa0690`（Graphics 边界/命中），`97997080d`、`5e04ab185`（BitmapData 绘制语义），`973af9350`（Context3D totalGPUMemory，与 NF 的 `__memoryUsage` 交叉），`2879e276d`（AGALConverter 矩阵）。
 
 结论：本地 openfl 稳定时不急于动渲染核心；若后续移植，先做 17 个独立修复并跑 `tc.py`，11 个高风险项逐条对照 NF 实现后再决定。
+
+**移植进度（2026-12-08）**：17 个独立修复中 13 个已进 `75dbb4aea`（Application invoke 两项、Error、ByteArray、Capabilities 两项、GlowFilter / DropShadowFilter、Context3D、LoaderInfo、TextField scroll、TextEngine 字体名、DisplayObjectRenderer 文本偏移、File 尾部分隔符），`tc.py` exit=0，远程 CI 通过。
+
+剩余 4 个暂缓，原因是本地文件是上一代实现，上游修复建立在重写后的结构上，需整体对齐文件而非逐行移植：
+
+| 提交 | 本地现状 |
+|---|---|
+| `0cb5b2711` / `d79e9f618` Dictionary 弱键 | 本地 `Dictionary.hx` 是 `@:multiType(K)` 版本，没有 `weakMap` / `WeakMap`；上游 9.6.0 已重写为 `#if cpp` 双 map 结构。`weakKeys` 在本地 cpp 上实际不生效。 |
+| `2341fb46b` / `0e2ead81e` Keyboard keyCode | 本地只有 `__convertKeyCode`，default 直接 `cast key` 透传；上游重写成了大 switch 映射表。非 ASCII 键与 `0x40000000` 位标记的 SDL keycode 在本地仍会原样透出。 |
 
 ### 5.3 P2：运行期验证
 
@@ -218,6 +237,7 @@ F:/FNF-NovaFlare-Engine/_build/build-nf-merged.sh
 | 引擎 obj 目录 Permission denied | 有别的 `haxe.exe` 在跑；手动 `mkdir -p` 后增量重跑即可，不要杀进程 |
 | 沙盒不能跑完整构建 | 只能靠 `_build/*.sh` 注入环境的方式；普通 `lime build` 会卡在 MSVC 探测 |
 | Windows 编不到 GLES3 分支 | `OpenGL.h` 按平台定义 `LIME_GLES3_API`，Windows 桌面构建不定义，`#ifdef LIME_GLES3_API` 内的代码本地永远编不到，损坏只在 Linux / Android / iOS 暴露。改完 `OpenGLBindings.cpp` 必须跑 `ifdef_check.py`，不能只看本地 ndll 是否通过 |
+| arm64 macOS runner 抢不到 | `macos-latest`（arm64）经常连续多次返回 `The job was not acquired by Runner of type hosted`，重跑也没用。三个 macOS job（mac / android / ios）统一用 `macos-15-intel`：Intel 4 核 / 14 GB，容量宽松，交叉编译 arm64 产物与 arm64 runner 相同，与全量 `main.yml` 的做法一致 |
 
 ---
 
