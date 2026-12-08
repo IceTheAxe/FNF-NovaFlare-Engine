@@ -366,15 +366,26 @@ jobs:
           echo "openfl revision: $(git -C ".haxelib/openfl/git" rev-parse HEAD 2>/dev/null || echo 'n/a')"
           echo "hxcpp revision: $(git -C ".haxelib/hxcpp/git" rev-parse HEAD 2>/dev/null || echo 'n/a')"
 
+          # hmm newrepo 的本地仓库偶尔缺版本文件（.current），haxelib run / haxelib dev
+          # 会因此报 Could not find haxelib "<lib>"。补齐一遍，已有则不动。
+          for library in lime openfl flixel hxcpp; do
+            if [ -d ".haxelib/$library/git" ] && [ ! -f ".haxelib/$library/.current" ]; then
+              printf 'git' > ".haxelib/$library/.current"
+              echo "restored .current for $library"
+            fi
+          done
+          ls -a .haxelib/lime | head -6
+
       - name: Configure Android
         if: inputs.name == 'Android'
+        # 仓库根有 .haxelib（hmm 的项目本地仓库），haxelib 会优先用它，而 lime 只装在
+        # 全局仓库里，在那里跑 `haxelib run lime` 会报 Could not find haxelib "lime"。
+        # lime config 写的是用户级配置，与工作目录无关，所以在临时目录执行。
+        working-directory: ${{ runner.temp }}
         run: |
-          # hmm 把库装进项目本地仓库（.haxelib/<lib>/git），haxelib run 只认注册过的
-          # 版本，所以先把这份 checkout 注册成 dev 版本，否则报 "Could not find haxelib lime"。
-          haxelib dev lime "$GITHUB_WORKSPACE/.haxelib/lime/git"
-          haxelib run lime config ANDROID_SDK $ANDROID_HOME
-          haxelib run lime config ANDROID_NDK_ROOT $ANDROID_NDK_HOME
-          haxelib run lime config JAVA_HOME $JAVA_HOME
+          haxelib run lime config ANDROID_SDK "$ANDROID_HOME"
+          haxelib run lime config ANDROID_NDK_ROOT "$ANDROID_NDK_HOME"
+          haxelib run lime config JAVA_HOME "$JAVA_HOME"
           haxelib run lime config ANDROID_SETUP true
 
       # Origin 编辑器（谱面/舞台/相机）是编译期 XML→UI 宏，布局 XML/CSS 不在仓库里
