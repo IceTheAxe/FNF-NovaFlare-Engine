@@ -1,0 +1,249 @@
+# Lime 8.4.0 / OpenFL 9.6.0 弃用分支：交接与剩余工作
+
+> 状态日期：2026-12-08
+> 目标：把 NF 自有的 8.3.0 / 9.5.0 运行时（含渲染更新）完整并入上游 8.4.0 / 9.6.0，形成下一代正式分支。
+> 当前阶段：**两个库均已编译通过，NF 引擎用它们完整构建成功**；功能补全未完成。
+> 本文档视为长期工作的接续点，后续会话先读本文，再看 `.workbuddy-ai/memory/` 当日日志。
+
+---
+
+## 1. 一页结论
+
+### 1.1 已经到哪一步
+
+| 仓库 | 分支 | 最新提交 | 状态 |
+|---|---|---|---|
+| `D:/NF-forks/lime` | `NF-Lime-8.4.0-sync` | `7e1044665` | 原生库编译通过，11.8MB `lime.ndll`；远程 CI 验证中 |
+| `D:/NF-forks/openfl` | `NF-OpenFL-9.6.0-sync` | `a130d9865` | Haxe 类型检查通过（纯 Haxe，无原生）；`nf-haxelib` 已发布 |
+| `F:/FNF-NovaFlare-Engine` | 工作区 | — | 用上面两个库完整构建成功，`NovaFlare Engine.exe` 150MB |
+
+- lime 单测工程、openfl XML 测试工程、NF 引擎三处类型检查全部 `exit=0`。
+- 原生编译：lime ndll 成功；引擎链接成功（18 分钟，release）。
+- `project/lib` 的 22 个子模块已全部对齐 8.4.0 pin。
+- **运行期**：拆分渲染线程（`lockRender`）下新 ndll 实机运行成功、未发现异常；其余帧模型 / 缩放 / 批处理场景仍待覆盖。
+
+### 1.2 还差什么（按重要性）
+
+1. openfl `nf-port` 里超出上游 8.4.0 的 44 个提交尚未评估。
+2. 渲染线程、GL 批处理、分辨率缩放等运行期场景仍待覆盖。
+
+---
+
+## 2. 背景：三个仓库、两条世代
+
+### 2.1 世代与分支
+
+```
+NF 8.3.0 / 9.5.0（现役，快照重建仓库，无上游历史）
+  lime   D:/HaxeToolkit/haxe/lib/lime/git        HEAD 92f31b0b
+  openfl D:/HaxeToolkit/haxe/lib/openfl/git      HEAD df895452b
+
+上游 8.4.0 / 9.6.0（弃用分支，有完整上游历史）
+  lime   D:/NF-forks/lime      NF-Lime-8.4.0-sync      e09797603
+  openfl D:/NF-forks/openfl    NF-OpenFL-9.6.0-sync    7fb14b6c4
+```
+
+**关键结构事实：两条世代之间没有共同祖先。** 8.3.0 / 9.5.0 是 `git init` 重建的快照仓库（根提交是"lime 8.3.0 加全环境配置"这类），与 8.4.0 / 9.6.0 的 `git merge-base` 为空。
+因此**不能 `git merge`，只能文件级 diff 应用**（`git apply --3way` 或手工块级合并）。
+
+### 2.2 NF 特性的来源基线
+
+- lime 8.4.0 分支的 NF 特性来自旧 fork 提交 `e4adfed0`（"Restore original NF runtime paths"）。
+- 8.3.0 的渲染更新是 `b2dfd189` + `fb41f368` 两条并行分支，合并为 `92f31b0b`。
+- 本次并入的就是 `diff(e4adfed0, 92f31b0b)` 加上 8.3.0 工作区的未提交热修。
+- openfl 同理：并入 `diff(89a29e6eb, df895452b)`，即 9.5.0 的渲染更新批。
+
+### 2.3 渲染更新批包含什么
+
+lime：渲染线程换代（`ContextState` 状态机、`WaitForFrame`/`ReturnFrame`）、`FrameTimeline`、`AndroidPerformanceHints`、`ImageDecodeScale`、GL 批处理（`lime_gl_queue_quad_buffer` 等）、`GpuFrameUsage`（GL timer query）、`stableUpdatePacing`。
+
+openfl：`Context3DQuadBatch` / `Context3DTileVertices` / `Context3DTriangleBatch`、`StageRenderTarget`、`NFShaderCompat`、`GLSLSourceAssembler`、`BitmapDataUtil`、`GraphicsTessellator`、render target 处理重写。
+
+---
+
+## 3. 已完成的工作
+
+### 3.1 提交
+
+| 提交 | 内容 |
+|---|---|
+| lime `773b50f4a` | 上一轮合并遗留：`AL.hx` 删除重复函数、单测 `currentTime` 改 Float |
+| lime `b251fc136` | 并入 NF 8.3.0 渲染更新 + 工作区热修；清理 SDLWindow 重复定义、Cairo registry、RenderThread 新架构 |
+| lime `8a2f58f9b` | 编译修复：GL 对象注册表、min/max 宏、openal C++20、zlib-ng 路径、pixman 门控 |
+| lime `71123ab86` | 把更新/渲染帧相位、GPU 查询与 ADPF 采样接入上游 `DispatchFrame` 主循环 |
+| lime `e09797603` | 恢复 GL 对象作用域管理与跨上下文延迟删除 |
+| lime `cf619f280` | 按 8.4.0 pixman 恢复 region64f 与 riscv 源文件 |
+| lime `eacf1f73d` | 接入 NF 精简 CI 并跳过全量 CI |
+| lime `2ff1b4937` | 精简 CI 成功后发布 nf-haxelib 库分支（本地，待推） |
+| lime `e97ed0eec` | 精简 CI 的 Linux / Android / iOS 构建参数对齐全量 `main.yml` |
+| lime `890fc44d1` | 修复 `hl_gl_unmap_buffer`：去掉合并残留的渲染线程片段，恢复上游的空指针守卫实现 |
+| lime `7e1044665` | 修复 `draw_buffers`：去掉重复的填充循环与多余的闭合括号 |
+| openfl `7fb14b6c4` | 并入 NF 9.5.0 渲染更新，补 4 个缺失文件 |
+| openfl `829a30bf9` | 接入 NF 精简 CI 类型检查 |
+| openfl `a130d9865` | 精简 CI 成功后发布 nf-haxelib 库分支（本地，待推） |
+| engine `59f85726` | 拆分渲染依赖安装为可复用 action |
+| engine `2638ccd3` | hmm 改用 nf-haxelib 库分支成品（本地，待推） |
+
+### 3.2 合并时的具体取舍（有据可查）
+
+- **SDLWindow.cpp**：保留上游 8.4.0 的 Vulkan / 软件 GL / X11 / 模态钩子，NF 新版渲染线程方法替换旧版，删除重复的 `windows` / `SetGLContext` / `PauseRendering` / `ResumeRendering` / `OnRenderDeviceReset`。
+- **RenderThread.cpp**：取 NF 新版 `WaitForFrame` + `ContextState` 架构；补回被误删的 `RecordViewport`。
+- **CairoBindings.cpp**：`CairoHandleRegistry` 加 `RememberIfAbsent`，旧包装函数（`GetCairoObject` 等）改为走 registry，冲突全取上游侧。
+- **OpenGLBindings.cpp**：153 个冲突块全取 NF 新版，全文把 `(T*)(uintptr_t)x` 改成 `(T*)DataPointerToAddress(x)`（112 处）。
+- **VertexBuffer3D.hx**：融合 byteLength 快路径 + `__memoryUsage` 复用。
+
+---
+
+## 4. 验证工具链（复用这些，别重造）
+
+### 4.1 类型检查
+
+```bash
+# lime 自身
+python -I D:/NF-forks/_tools/tc.py D:/NF-forks/lime/tests/unit limeunit
+
+# openfl
+python -I D:/NF-forks/_tools/tc.py D:/NF-forks/openfl/tests/xml openflxml
+
+# NF 引擎 + 两个合并库
+cd F:/FNF-NovaFlare-Engine
+mapfile -t ARGS < D:/NF-forks/_tools/tc_nfengine_merged.args
+HAXELIB_PATH=D:/NF-forks/_tools/hxrepo haxe "${ARGS[@]}" --no-output
+```
+
+当前 Git Bash 下 `haxe < args` 只会打印帮助，须逐行读成参数数组再传。
+
+虚拟 haxelib 库 `D:/NF-forks/_tools/hxrepo`：junction 目录，只有 `lime` / `openfl` 指向合并树，其余指向 D 盘安装库。
+
+### 4.2 原生编译（绕过沙盒 `reg.exe` 黑名单）
+
+```bash
+# lime ndll → _build/lime-merge-ndll/Windows64/lime.ndll
+F:/FNF-NovaFlare-Engine/_build/build-lime-merge-ndll.sh
+
+# NF 引擎（用合并库）→ export/release/windows/bin/NovaFlare Engine.exe
+F:/FNF-NovaFlare-Engine/_build/build-nf-merged.sh
+```
+
+两个脚本都手动注入 `INCLUDE` / `LIB` / `PATH`（MSVC 14.44.35207 + SDK 10.0.19041.0），再直接调 `hxcpp Build.xml` 或 `lime build`，不经过 MSVC 探测。
+
+### 4.3 合并辅助脚本（`D:/NF-forks/_tools/`）
+
+| 脚本 | 用途 |
+|---|---|
+| `blocks.py` / `skeleton.py` | 把 C/C++ 源切成顶层文本 + 块，用于块级三方合并 |
+| `merge3.py` | 块级三方统计（可自动 / 需人工） |
+| `resolve.py` | 按块号取 ours / theirs / both |
+| `bracewalk.py` | 括号平衡检查 |
+| `ifdef_check.py` | 按平台宏配置（windows / linux / android / ios / mac）模拟预处理后检查括号平衡，并报告「函数定义落在函数体内」——专抓只在 GLES3 / Android / iOS 分支出现的结构损坏 |
+| `tc.py` | 类型检查封装 |
+
+### 4.4 NF 精简 CI：开发形态与库形态
+
+- `*-sync` 分支是**开发形态**：保留 `.github/`、`project/` 与子模块，跑 CI 验证。lime fork 的 `NF-Lime-8.4.0-sync` → `.github/workflows/nf-hybrid.yml` 只 rebuild Windows / Linux / macOS ARM64 / Android / iOS 的 ndll，不做 samples / docs；全量 `main.yml` 对该分支的 push 与 PR 已忽略。openfl fork 的 `NF-OpenFL-9.6.0-sync` → 只跑 XML 类型检查。
+- `nf-haxelib` 分支是**库形态**：CI 成功后由 `publish-library` job 从开发分支打包推送；lime 包只留 haxelib 根文件 + `ndll/` + `templates/`，去掉 `.github/` 与 `project/`；openfl 包去掉 `.github/` 与 `tests/`。库分支无 workflow，push 不会回触发 CI。
+- 引擎 `hmm.json` 的 lime / openfl 必须钉在两边仓库的 `nf-haxelib` 分支，不能直接钉开发分支；引擎只消费库分支成品。
+- 引擎把补丁步骤抽成 `.github/actions/setup-nf-render-deps/action.yml`；`setup-novaflare-render-dependencies.ps1 -HybridLibs` 跳过 lime/openfl 侧补丁，保留 hxcpp / iris / flixel；`hybrid-libs-ci.yml` 手动触发 Windows 杂交库构建。
+- 首轮精简 CI：openfl success；lime 的 Linux / Android / iOS rebuild 失败，已按全量 `main.yml` 对齐参数修复（Linux 补 g++-12/CXX，Android 补 `-release` 与 `lime config -eval`，iOS 去掉 `-nocffi` 并加 `-clean`）。修复后的 run 成功后才会发布 `nf-haxelib`，引擎此时才推。
+
+---
+
+## 5. 剩余工作（按优先级）
+
+### 5.1 P2：`stableUpdatePacing` 语义未跟进
+
+`ExternalInterface.cpp` 仍在调用 `Application::SetStableUpdatePacing`，但合并树的 `SDLApplication` 没有 override，调用落到 `Application.h` 的空实现。NF 8.3.0 用这个函数控制等待前的自旋预留，上游 8.4.0 的截止时间调度器没有对应实现。需决定是否按上游调度语义补齐，而不是把 NF 的定时器等待整段搬回。
+
+### 5.2 P2：openfl upstream 44 提交（暂缓，评估已完成）
+
+`nf-port..upstream/develop` 共 44 个提交。当前 HEAD 通过 `6d4a40f90` 的 ancestry-only 合并已包含这些提交，但内容未应用；`git cherry -v upstream/develop HEAD` 无 `-`，即没有 patch-id 等价项。按内容分成三类：
+
+**可跳过（16，docs / tests / CI）**：`9a4c65bf8`、`7d21e95ee`（StageWebView 文档）、`cddca29ff`、`53055f863`、`332c788c4`、`7b771ad94`、`7176ee01f`、`bb83822d7`、`54de799d3`、`4b9da4d53`、`346421d7d`、`19089fdbf`、`5a2fce141`（测试）、`3c2266d8c`、`dcbc61138`、`498185ce4`（CI）。
+
+**优先移植（17，独立运行时修复）**：`50da62551` / `94484b9e0`（Application invoke）、`0cb5b2711` / `d79e9f618`（Dictionary 弱键）、`cf1adaeca`（Error 栈信息）、`2341fb46b` / `0e2ead81e`（Keyboard keyCode）、`54962e469`（TextEngine 缺失字体名）、`6457c9677`（文本偏移缓存）、`f94aba91f`（TextField scroll）、`7351f64f7`（GlowFilter alpha）、`fd7075460`（LoaderInfo）、`d0d37d8cc`（Context3D clone 空采样器）、`ac92702e0`（ByteArray 增长补零）、`dbe280f21`（File 尾部分隔符）、`cdfe2721e` / `031226555`（Capabilities 版本）。
+
+**高风险，需单独评估（11，与 NF 渲染/图形改动交叉）**：`10583cd24`、`cd563522e`、`87cde82a6`、`889c5b0ab`、`17e621e86`（CairoGraphics 渐变/表面），`71a893370`、`e1eaa0690`（Graphics 边界/命中），`97997080d`、`5e04ab185`（BitmapData 绘制语义），`973af9350`（Context3D totalGPUMemory，与 NF 的 `__memoryUsage` 交叉），`2879e276d`（AGALConverter 矩阵）。
+
+结论：本地 openfl 稳定时不急于动渲染核心；若后续移植，先做 17 个独立修复并跑 `tc.py`，11 个高风险项逐条对照 NF 实现后再决定。
+
+### 5.3 P2：运行期验证
+
+本次改的就是渲染路径，回归面包括：
+- 拆分渲染线程（`lockRender`）：已实机通过
+- 无限 FPS / 固定步长两种帧模型
+- 分辨率缩放、窗口 resize、全屏切换
+- GL 批处理（quad / tile / triangle）与纹理上传
+- Android 的 surface 重建、`PauseRendering` / `ResumeRendering`
+
+---
+
+## 6. 决策原则（后续合并必须遵守）
+
+### 6.1 冲突处理顺序
+
+1. **先判断收益大小**，不要机械二选一。
+   - 正确性 / 安全性修复 > 性能特性 > 实现简洁 > 保持旧行为。
+   - 上游的新修复（越界检查、资源释放、ABI 对齐）优先保留。
+   - NF 的渲染特性（批处理、渲染线程、帧时间线）优先保留，因为这是 NF 的差异化价值。
+2. **能合并就合并**，把两边的改动叠在一起，而不是选一边丢一边。
+   - 典型：上游给函数加锁、NF 给同一函数加线程包装 → 两层都留。
+   - 典型：上游重构了数据结构、NF 重构了调用方式 → 用上游的结构 + NF 的调用。
+3. **完全无法合并才列清单询问用户**。
+   - "无法合并"的定义：两边语义互斥（同一变量两种含义）、或架构互斥（两套主循环、两套 GC 队列）且融合成本明显超过收益。
+   - 清单要给出：冲突点、两边方案、各自代价、推荐选项。不要只抛问题。
+
+### 6.2 代码规范
+
+- 注释只写功能描述和"为什么必须这么写"（非显然的坑），不写修改历史。
+- 修 bug 做通用修复，禁止按具体资源/文件名写特判。
+- 移植类问题的判据是"对齐参考实现的代码语义"，不是"让这个用例看起来对"。
+
+### 6.3 验证纪律
+
+- 改完 Haxe 代码至少跑一次 `tc.py`；改完原生代码必须跑 `build-lime-merge-ndll.sh`。
+- 改完 `OpenGLBindings.cpp` 等带平台 `#ifdef` 的 C/C++ 文件，还要跑 `ifdef_check.py <file> --all`：本地 Windows 构建只覆盖桌面 GL 分支，GLES3 分支的损坏要靠它发现。
+- 编译错误优先怀疑依赖版本（子模块 pin），其次才是合并代码。
+- 不要用 `lime test windows` 验证合并结果——它会用安装库的 ndll，看不到合并树的改动。必须用 `build-nf-merged.sh`。
+
+---
+
+## 7. 环境陷阱
+
+| 陷阱 | 说明 |
+|---|---|
+| `reg.exe` 被黑名单 | 沙盒拦 MSVC 探测，必须手动注入 INCLUDE/LIB/PATH（脚本已做） |
+| `shutil.rmtree` 删 junction | 会递归删目标内容。删链接用 `os.rmdir` |
+| submodule gitdir 路径 | worktree 里 `.git/modules/...` 路径可能指向 `git-old-20261126`，`submodule update` 会失败，需手动 clone |
+| `git apply --3way` 跨仓库 | 两条线无共同祖先，index 行无效，用 `--reject` + 手工补 |
+| 引擎 obj 目录 Permission denied | 有别的 `haxe.exe` 在跑；手动 `mkdir -p` 后增量重跑即可，不要杀进程 |
+| 沙盒不能跑完整构建 | 只能靠 `_build/*.sh` 注入环境的方式；普通 `lime build` 会卡在 MSVC 探测 |
+| Windows 编不到 GLES3 分支 | `OpenGL.h` 按平台定义 `LIME_GLES3_API`，Windows 桌面构建不定义，`#ifdef LIME_GLES3_API` 内的代码本地永远编不到，损坏只在 Linux / Android / iOS 暴露。改完 `OpenGLBindings.cpp` 必须跑 `ifdef_check.py`，不能只看本地 ndll 是否通过 |
+
+---
+
+## 8. 关键文件索引
+
+| 路径 | 作用 |
+|---|---|
+| `D:/NF-forks/lime/project/src/backend/sdl/SDLWindow.cpp` | 窗口 + GL 上下文 + 渲染线程握手（合并时改动最大） |
+| `D:/NF-forks/lime/project/src/graphics/RenderThread.cpp` | 渲染线程核心（`WaitForFrame` / `ContextState`） |
+| `D:/NF-forks/lime/project/src/graphics/opengl/OpenGLBindings.cpp` | GL 绑定 + 批处理 + 对象注册表 |
+| `D:/NF-forks/lime/project/src/backend/sdl/SDLApplication.cpp` | 主循环（帧相位 / GPU / ADPF 采样已接入） |
+| `D:/NF-forks/lime/project/lib/openal-files.xml` | openal 编译配置（C++20） |
+| `D:/NF-forks/lime/project/lib/spng-files.xml` | spng + zlib-ng 路径 |
+| `D:/NF-forks/lime/project/lib/pixman-files.xml` | pixman 源文件列表（8.4.0 已恢复 region64f / riscv） |
+| `D:/NF-forks/openfl/src/openfl/display/_internal/Context3DGraphics.hx` | 批处理收集（9.5.0 重写） |
+| `D:/NF-forks/openfl/src/openfl/display/Stage.hx` | 舞台缩放 / render target |
+| `F:/FNF-NovaFlare-Engine/_build/build-lime-merge-ndll.sh` | lime 原生构建 |
+| `F:/FNF-NovaFlare-Engine/_build/build-nf-merged.sh` | 引擎 + 合并库构建 |
+| `D:/NF-forks/_tools/hxrepo` | 虚拟 haxelib 库（只替换 lime/openfl） |
+
+---
+
+## 9. 新会话恢复步骤
+
+1. 读本文 + `.workbuddy-ai/memory/2026-12-07.md`、`.workbuddy-ai/memory/2026-12-08.md`。
+2. `git -C D:/NF-forks/lime log --oneline -5`、`git -C D:/NF-forks/openfl log --oneline -5` 确认没有新提交。
+3. 跑一次 `tc.py` 确认基线仍绿。
+4. 按第 5 节优先级挑一项开始；每完成一项，先跑编译再提交。
+5. 提交信息写"做了什么"，不写"怎么折腾出来的"。

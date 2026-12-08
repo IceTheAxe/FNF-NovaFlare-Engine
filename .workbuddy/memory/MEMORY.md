@@ -16,6 +16,10 @@
 - 矩阵目标名固定为 `Windows / Linux / Linux ARM64 / macOS ARM64 / macOS x86_64 / Android / iOS` —— 改名必须同步改 `Resolve platform extras` 的 case。
 - 编译前必跑 `setup-novaflare-render-dependencies.ps1 -Component ...` + `haxelib run lime rebuild <target>`；desktop/android 还要 `setup-origin-editor-layouts.ps1` + `-DORIGIN_ASSETS_PATH`（`origin_editors` 定义是 `desktop || android`，仓库里没有布局，**不存在 `no-origin-editors` define**）。
 - 仓库判断用 `NovaFlare-Engine-Concentration/FNF-NovaFlare-Engine`（origin 是 `IceTheAxe/...` fork）；hxcpp 缓存 10GB 配额靠 rolling key + `hxcpp-cache.yml` prune 收敛。
+- **artifact 体积别和 release zip 直接比**：upload-artifact 的 zip 是 Stored（0% 压缩），650MB artifact ≈ 解压后大小；release.yml 用 `zip -9` 后才是 459MB。内容一致，不是多打包了东西。
+- **Linux ARM64 目标必须跑 ARM runner**：lime 的 linux 平台不认 `-arm64`（只支持 mac/ios/android），x86_64 上 `lime rebuild linux -arm64` 会落到 hxcpp 的 `-m32` 兜底，缺 32 位 libc 头直接失败。要么换 `ubuntu-24.04-arm`（public repo 免费），要么交叉编译。
+- macOS 目标的 `Resolve macOS SDK version` 必须排在 `lime rebuild` **之前**，否则 hxcpp 把 SDK 猜成 `macosx26`（缺次版本），`xcrun` 报 `SDK "macosx26" cannot be located`。
+- Android 的 rebuild 参数用两段式 `lime rebuild lime android`；单独 `android` 在 CI 上会被当成项目目录吃掉，报 `Incorrect number of arguments for command 'rebuild'`。
 
 ## 重搬与版本策略（2026-11-26 用户决策）
 - 一律「以上游为主」：先本地提交存档，再从纯净 `upstream/main` 起新分支，本地特色后面补，不直接 merge 分叉历史。
@@ -36,3 +40,6 @@
 - FE（Frozen Engine）源在 `J:/FNF-FrozenEngine`，是 NF 的上游参考之一
 - 移动端文件选择是**双通道**：`mobile.ui.MobileFileDialog`（HaxeUI 自绘，管 SAVE/DIRECTORY/App 目录浏览）+ `mobile.backend.DocumentPicker`（系统 ACTION_GET_CONTENT，管从任意位置导入）。对外的统一出口是 `developer.editors.EditorFileReference`（Android 上劫持 openfl `FileReference.browse/save`），编辑器调用方不直接碰这两者
 - Android 原生扩展一律内联：`<java path="source/mobile/android/java">` + `<config:android extension="...">`（crash/input/documentpicker 三处）。lime 的扩展 `onActivityResult` 必须 `return true`，返回 false 会中断后续扩展的转发
+
+## 待办（2026-12-07）
+- **1.2.5 正式版 bug 修复需要喂给 fix 分支**（用户明确要求，先记着）。提交 `3b8a782b`（分支 `remigrate/upstream-3da8af7c`），涉及 11 个文件：`OriginFunkinConfig.hx`（默认 novaflare / auto 兼容）、`Project.xml`（FLX_NO_DEBUG unless=debug）、`FreeplayState.hx`（Accept 守卫 + 搜索框回车防误触）、`ModsMenuState.hx`（ESC 按 isFreePlay 分流）、中英文 `Gameplay/Skin` 文案、`NovaSetup/FunkinMods-{ZH,EN}.md`。挑到 fix 分支时按文件清单整体搬，别只挑一部分。

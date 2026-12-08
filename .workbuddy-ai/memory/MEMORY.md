@@ -50,3 +50,12 @@
   无限 FPS 必须把 `drawFrameRate` 抬到 `UNLIMITED_DRAW_FRAMERATE`（10000）。
 - `DataCalc.updateFPS` 取 `FlxGame.steps` 的增量（真实 TPS），不是 `ENTER_UPDATE` 的次数。
 
+## Lime 8.4.0 / OpenFL 9.6.0 弃用分支（长期工作）
+
+- 交接文档：`docs/LIME_OPENFL_840_960_HANDOVER.md`（先读它，再看当日日志）。
+- 工作树：`D:/NF-forks/lime`（`NF-Lime-8.4.0-sync`）、`D:/NF-forks/openfl`（`NF-OpenFL-9.6.0-sync`）。
+- 现状：两个库编译通过、NF 引擎用它们完整构建成功；22 个子模块全部对齐 8.4.0 pin；SDLApplication 帧相位/GPU/ADPF 采样（`71123ab86`）、GL 对象作用域管理（`e09797603`）与 8.4.0 pixman 源文件列表（`cf619f280`）已接入。
+- 运行期：拆分渲染线程（`lockRender`）下新 ndll 实机通过；本地 openfl 稳定。openfl 44 个上游提交已评估为 16 跳过 / 17 独立修复 / 11 渲染高风险，暂不改代码；未跟进项还有 `SetStableUpdatePacing` 空实现。
+- CI：开发形态 `*-sync` 分支跑 NF 精简 CI（`nf-hybrid.yml`），成功后发布库形态 `nf-haxelib` 分支；引擎 `hmm.json` 只钉库分支，消费成品。引擎补丁步骤已拆成 composite action，`-HybridLibs` 跳过 lime/openfl 侧补丁。
+- 两条世代**无共同祖先**，只能文件级 diff 应用；冲突处理原则见文档第 6 节
+  （收益大者优先 / 能合就合 / 完全互斥才列清单问用户）。
