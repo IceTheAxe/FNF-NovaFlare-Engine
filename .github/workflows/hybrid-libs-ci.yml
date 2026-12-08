@@ -1,0 +1,129 @@
+name: Hybrid lime/openfl CI
+
+# 只验证 Windows 目标：用已把渲染特性合进源码的 8.4.0 / 9.6.0 杂交 lime/openfl，
+# 跳过旧 patch 的 lime/openfl 侧，只保留 hxcpp / iris / flixel 侧补丁。
+# 手动触发，不 pack、不上传 release 附件、不读 secrets。
+
+on:
+  workflow_dispatch:
+    inputs:
+      lime-ref:
+        description: 'IceTheAxe/lime 的 ref'
+        required: false
+        default: 'NF-Lime-8.4.0-sync'
+        type: string
+      openfl-ref:
+        description: 'TieGao/openfl 的 ref'
+        required: false
+        default: 'NF-OpenFL-9.6.0-sync'
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  HAXE_VERSION: 4.3.7
+  PROJECT_NAME: NovaFlareEngine
+
+jobs:
+  build-windows:
+    name: Windows (hybrid lime/openfl)
+    runs-on: windows-latest
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout engine
+        uses: actions/checkout@main
+
+      - name: Setup Haxe
+        uses: krdlab/setup-haxe@master
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      # NovaFlare 的 Windows 产物落在很深的长路径下，explorer 和部分 IO 层
+      # 在未开启长路径支持时会失败（与 build.yml 一致）。
+      - name: Enable Windows long path support
+        shell: pwsh
+        run: |
+          Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Value 1 -Type DWord -Force
+          $check = Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled
+          Write-Output "LongPathsEnabled = $($check.LongPathsEnabled)"
+
+      - name: Resolve haxelib root
+        shell: bash
+        run: |
+          echo "HAXELIB_ROOT=C:/haxelib" >> "$GITHUB_ENV"
+          echo "haxelib root: C:/haxelib"
+
+      # 先把 hmm.json 里的 43 个 git 依赖装进项目本地 .haxelib，
+      # 随后再把 lime/openfl 替换成杂交 checkout —— 不能直接让 hmm 装完就算，
+      # 否则用的还是 8.3.0 / 9.5.0 那套需要打补丁的库。
+      - name: Install Libraries
+        shell: bash
+        run: |
+          set -e
+          haxelib setup "$HAXELIB_ROOT"
+          haxelib --global git hmm https://github.com/NovaFlare-Engine-haxelib/hmm-3.1.0 70aca779a9d374a6e6b83c18715a3991a147ca37 --skip-dependencies --quiet
+          haxelib --global run hmm install
+
+      # haxelib 4.x 的 HAXELIB_PATH 只认单个仓库路径（分号会被当成路径的一部分），
+      # 所以让项目本地 .haxelib 同时容纳 hmm 装的库与下面的杂交 lime/openfl。
+      - name: Point HAXELIB_PATH at local dependency repo
+        shell: bash
+        run: |
+          rm -rf .haxelib/lime/git .haxelib/openfl/git
+          echo "HAXELIB_PATH=${GITHUB_WORKSPACE}/.haxelib" >> "$GITHUB_ENV"
+          echo "HAXELIB_PATH=$GITHUB_WORKSPACE/.haxelib"
+
+      - name: Checkout hybrid lime
+        uses: actions/checkout@main
+        with:
+          repository: IceTheAxe/lime
+          ref: ${{ inputs.lime-ref }}
+          path: .haxelib/lime/git
+          # lime 的原生编译依赖 project/lib 下的 cairo / curl / efsw 等子模块。
+          submodules: recursive
+
+      - name: Checkout hybrid openfl
+        uses: actions/checkout@main
+        with:
+          repository: TieGao/openfl
+          ref: ${{ inputs.openfl-ref }}
+          path: .haxelib/openfl/git
+
+      - name: Verify hybrid checkout
+        shell: bash
+        run: |
+          set -e
+          echo "lime at:   $(haxelib path lime | head -1)"
+          echo "openfl at: $(haxelib path openfl | head -1)"
+          echo "lime HEAD:   $(git -C .haxelib/lime/git rev-parse HEAD)"
+          echo "openfl HEAD: $(git -C .haxelib/openfl/git rev-parse HEAD)"
+
+      # Origin 编辑器（谱面/舞台/相机）的布局 XML 不在仓库里，宏会在编译期读取。
+      - name: Fetch Origin editor source layouts
+        shell: pwsh
+        run: ./tools/setup-origin-editor-layouts.ps1 -AssetsRoot "$env:GITHUB_WORKSPACE/_build/origin-editor-build-assets"
+
+      - name: Repair native callback allocator handoff
+        shell: pwsh
+        run: ./tools/setup-hxcpp-callback-handoff.ps1 -VerifyOnly
+
+      - name: Prepare render thread and Immix runtime
+        uses: ./.github/actions/setup-nf-render-deps
+        with:
+          components: 'GenerationalGC,ImmixReclaim,RenderThreadRepair,ImageCoordinates,Resolution'
+          rebuild-args: 'windows -64'
+          hybrid-libs: true
+
+      - name: Compile
+        shell: bash
+        env:
+          ORIGIN_ASSETS_PATH: ${{ github.workspace }}/_build/origin-editor-build-assets
+        run: |
+          set -e
+          COMMIT_SHA=$(git rev-parse --short HEAD)
+          echo "Build commit: $COMMIT_SHA"
+          haxelib run lime build windows \
+            -DORIGIN_ASSETS_PATH="$ORIGIN_ASSETS_PATH" \
+            -Dcommit_sha=$COMMIT_SHA -Dbuild_number=dev

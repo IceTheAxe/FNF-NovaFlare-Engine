@@ -1,0 +1,37 @@
+name: Setup NovaFlare render dependencies
+description: 给 hxcpp / iris / flixel 打渲染补丁（杂交库模式下跳过 lime/openfl 侧），并重编 lime 原生库。
+
+inputs:
+  components:
+    description: '逗号分隔的渲染补丁组件，例如 GenerationalGC,ImmixReclaim,RenderThreadRepair'
+    required: true
+  rebuild-args:
+    description: '传给 haxelib run lime rebuild 的参数，例如 windows -64'
+    required: true
+  hybrid-libs:
+    description: 'true 时 lime/openfl 特性已内置于杂交库，只跳过这两侧的 patch'
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare render thread and Immix runtime
+      shell: pwsh
+      env:
+        RENDER_COMPONENTS: ${{ inputs.components }}
+        REBUILD_ARGS: ${{ inputs.rebuild-args }}
+        HYBRID_LIBS: ${{ inputs.hybrid-libs }}
+      run: |
+        # 环境变量是单条字符串，PowerShell 不会自动按逗号拆成 [string[]]，
+        # 不 split 的话 ValidateSet 会把整串当成一个非法组件。
+        $components = $env:RENDER_COMPONENTS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
+        $hybridLibs = $env:HYBRID_LIBS -eq 'true'
+        if ($hybridLibs) {
+          ./tools/setup-novaflare-render-dependencies.ps1 -Component $components -HybridLibs
+        } else {
+          ./tools/setup-novaflare-render-dependencies.ps1 -Component $components
+        }
+        $rebuildArgs = $env:REBUILD_ARGS -split '\s+' | Where-Object { $_ }
+        & haxelib run lime rebuild @rebuildArgs
+        if ($LASTEXITCODE -ne 0) { throw 'Lime native rebuild failed' }

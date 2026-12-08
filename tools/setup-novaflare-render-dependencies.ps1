@@ -1,7 +1,10 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Timeline', 'Resolution', 'AndroidHints', 'GcBreakdown', 'RenderAttachmentTrace', 'VSync', 'FocusCadence', 'VirtualPointer', 'RenderState', 'GenerationalGC', 'ImmixReclaim', 'ImmixMark', 'RenderThreadRepair', 'ImageCoordinates', 'Android16K', 'CairoGC')]
-    [string[]]$Component = @('Resolution')
+    [string[]]$Component = @('Resolution'),
+    # 杂交 lime/openfl 已把渲染特性合进源码，旧 patch 的字节内容对不上。
+    # 打开后只跳过 lime/openfl 侧的 patch；hxcpp / iris / flixel 侧保持原样。
+    [switch]$HybridLibs
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,6 +58,17 @@ function Install-DependencyPatch([string]$root, [string]$patchName, [string]$mar
     Write-Output "Applied $patchName in $root"
 }
 
+# 杂交 lime/openfl 把 RenderThreadRepair / ImageCoordinates / Resolution / CairoGC
+# 等特性直接合进源码，旧 patch 的字节内容不再匹配。这里只短路这两侧的写入，
+# Test-DependencyPatch / Install-DependencyPatch 本身的幂等逻辑一行都不动。
+function Install-HybridAwareDependencyPatch([string]$root, [string]$patchName, [string]$marker = '', [switch]$NormalizeLineEndings) {
+    if ($HybridLibs) {
+        Write-Output "Skipped $patchName in $root (hybrid lime/openfl provides this feature)"
+        return
+    }
+    Install-DependencyPatch $root $patchName $marker -NormalizeLineEndings:$NormalizeLineEndings
+}
+
 Push-Location $workspace
 try {
     $iris = Find-DependencyRoot 'hscript-iris-improved' 'src/crowplexus/hscript/Interp.hx'
@@ -62,7 +76,7 @@ try {
     Install-DependencyPatch $iris 'hscript-iris-qualified-type-paths.patch' '' -NormalizeLineEndings
     if ('CairoGC' -in $Component) {
         $lime = Find-DependencyRoot 'lime' 'project/Build.xml'
-        Install-DependencyPatch $lime 'lime-cairo-handle-registry.patch' ''
+        Install-HybridAwareDependencyPatch $lime 'lime-cairo-handle-registry.patch' ''
         $Component = @($Component | Where-Object { $_ -ne 'CairoGC' })
         if ($Component.Count -eq 0) { return }
     }
@@ -70,7 +84,7 @@ try {
         $runtime = Find-DependencyRoot 'hxcpp' 'toolchain/android-toolchain-clang.xml'
         Install-DependencyPatch $runtime 'hxcpp-android-16k.patch' ''
         $lime = Find-DependencyRoot 'lime' 'project/Build.xml'
-        Install-DependencyPatch $lime 'lime-android-16k.patch' ''
+        Install-HybridAwareDependencyPatch $lime 'lime-android-16k.patch' ''
         $Component = @($Component | Where-Object { $_ -ne 'Android16K' })
         if ($Component.Count -eq 0) { return }
     }
@@ -80,8 +94,8 @@ try {
         $lime = Find-DependencyRoot 'lime' 'project/Build.xml'
         $sideRatioPatch = 'lime-image-compression-side-ratio.patch'
         if (-not (Test-DependencyPatch $lime $sideRatioPatch)) {
-            Install-DependencyPatch $lime 'lime-scaled-image-decode.patch' ''
-            Install-DependencyPatch $lime $sideRatioPatch ''
+            Install-HybridAwareDependencyPatch $lime 'lime-scaled-image-decode.patch' ''
+            Install-HybridAwareDependencyPatch $lime $sideRatioPatch ''
         }
         $Component = @($Component | Where-Object { $_ -ne 'ImageCoordinates' })
         if ($Component.Count -eq 0) { return }
@@ -132,8 +146,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "The installed frame timeline header differs in $lime" }
         Write-Output "Already applied $asyncTimelinePatch in $lime"
     } else {
-        Install-DependencyPatch $lime 'lime-frame-timeline.patch' 'project/include/graphics/FrameTimeline.h'
-        Install-DependencyPatch $lime $asyncTimelinePatch ''
+        Install-HybridAwareDependencyPatch $lime 'lime-frame-timeline.patch' 'project/include/graphics/FrameTimeline.h'
+        Install-HybridAwareDependencyPatch $lime $asyncTimelinePatch ''
     }
     $threadRepairPatch = 'lime-render-thread-repair.patch'
     $cadencePatch = 'lime-render-cadence.patch'
@@ -164,59 +178,59 @@ try {
         }
     }
     if (!$threadRepairInstalled -and ('Resolution' -in $Component -or $installThreadRepair)) {
-        Install-DependencyPatch $lime 'lime-render-target-query.patch' ''
+        Install-HybridAwareDependencyPatch $lime 'lime-render-target-query.patch' ''
     }
     if ('Resolution' -in $Component) {
         $openfl = Find-DependencyRoot 'openfl' 'src/openfl/display/Stage.hx'
-        Install-DependencyPatch $openfl 'openfl-stage-render-target.patch' ''
-        Install-DependencyPatch $openfl 'openfl-stage-filter-scale.patch' ''
+        Install-HybridAwareDependencyPatch $openfl 'openfl-stage-render-target.patch' ''
+        Install-HybridAwareDependencyPatch $openfl 'openfl-stage-filter-scale.patch' ''
     }
     if ('RenderAttachmentTrace' -in $Component) {
         $openfl = Find-DependencyRoot 'openfl' 'src/openfl/display/BitmapData.hx'
-        Install-DependencyPatch $openfl 'openfl-bitmap-depth-trace.patch' ''
+        Install-HybridAwareDependencyPatch $openfl 'openfl-bitmap-depth-trace.patch' ''
     }
     if (!$threadRepairInstalled -and ('AndroidHints' -in $Component -or $installThreadRepair)) {
         $hintPreferencePatch = 'lime-android-performance-hint-preference.patch'
         if (Test-DependencyPatch $lime $hintPreferencePatch) {
             Write-Output "Already applied $hintPreferencePatch in $lime"
         } else {
-            Install-DependencyPatch $lime 'lime-android-performance-hints.patch' ''
-            Install-DependencyPatch $lime $hintPreferencePatch ''
+            Install-HybridAwareDependencyPatch $lime 'lime-android-performance-hints.patch' ''
+            Install-HybridAwareDependencyPatch $lime $hintPreferencePatch ''
         }
-        Install-DependencyPatch $lime 'lime-android-adpf-frame-cycles.patch' ''
+        Install-HybridAwareDependencyPatch $lime 'lime-android-adpf-frame-cycles.patch' ''
     }
     if (!$threadRepairInstalled -and ('VSync' -in $Component -or $installThreadRepair)) {
-        Install-DependencyPatch $lime 'lime-swap-interval-owner.patch' ''
+        Install-HybridAwareDependencyPatch $lime 'lime-swap-interval-owner.patch' ''
     }
     if ('FocusCadence' -in $Component) {
         $flixel = Find-DependencyRoot 'flixel' 'flixel/FlxGame.hx'
         Install-DependencyPatch $flixel 'flixel-focus-draw-rate.patch' ''
     }
     if ('VirtualPointer' -in $Component) {
-        Install-DependencyPatch $lime 'lime-sdl-touch-mouse-filter.patch' ''
+        Install-HybridAwareDependencyPatch $lime 'lime-sdl-touch-mouse-filter.patch' ''
     }
     if (!$threadRepairInstalled -and ('RenderState' -in $Component -or $installThreadRepair)) {
-        Install-DependencyPatch $lime 'lime-render-state-per-batch.patch' ''
+        Install-HybridAwareDependencyPatch $lime 'lime-render-state-per-batch.patch' ''
     }
     if ('RenderState' -in $Component) {
         $openfl = Find-DependencyRoot 'openfl' 'src/openfl/display3D/textures/TextureBase.hx'
-        Install-DependencyPatch $openfl 'openfl-sampler-binding.patch' ''
-        Install-DependencyPatch $openfl 'openfl-shader-buffer-overwrite.patch' ''
+        Install-HybridAwareDependencyPatch $openfl 'openfl-sampler-binding.patch' ''
+        Install-HybridAwareDependencyPatch $openfl 'openfl-shader-buffer-overwrite.patch' ''
     }
-    if (!$androidRenderRetryInstalled) { Install-DependencyPatch $lime 'lime-render-thread-build-dependencies.patch' '' }
+    if (!$androidRenderRetryInstalled) { Install-HybridAwareDependencyPatch $lime 'lime-render-thread-build-dependencies.patch' '' }
     if ('RenderThreadRepair' -in $Component) {
-        if (!$cadenceInstalled) { Install-DependencyPatch $lime $threadRepairPatch '' }
+        if (!$cadenceInstalled) { Install-HybridAwareDependencyPatch $lime $threadRepairPatch '' }
         if ($backpressureInstalled) {
             Write-Output "Already applied $backpressurePatch in $lime"
         } else {
-            Install-DependencyPatch $lime $cadencePatch ''
-            Install-DependencyPatch $lime $backpressurePatch ''
+            Install-HybridAwareDependencyPatch $lime $cadencePatch ''
+            Install-HybridAwareDependencyPatch $lime $backpressurePatch ''
         }
-        if (!$androidRenderRetryInstalled) { Install-DependencyPatch $lime $androidRenderPacingPatch '' }
-        Install-DependencyPatch $lime $androidDeadlinePhasePatch ''
-        if (!$renderRetryWaitInstalled) { Install-DependencyPatch $lime $androidRenderRetryPatch '' }
-        if (!$coupledRenderRetryInstalled) { Install-DependencyPatch $lime $renderRetryWaitPatch '' }
-        if (!$stableUpdatePacingInstalled) { Install-DependencyPatch $lime $coupledRenderRetryPatch '' }
+        if (!$androidRenderRetryInstalled) { Install-HybridAwareDependencyPatch $lime $androidRenderPacingPatch '' }
+        Install-HybridAwareDependencyPatch $lime $androidDeadlinePhasePatch ''
+        if (!$renderRetryWaitInstalled) { Install-HybridAwareDependencyPatch $lime $androidRenderRetryPatch '' }
+        if (!$coupledRenderRetryInstalled) { Install-HybridAwareDependencyPatch $lime $renderRetryWaitPatch '' }
+        if (!$stableUpdatePacingInstalled) { Install-HybridAwareDependencyPatch $lime $coupledRenderRetryPatch '' }
         $threadedMeshPatch = 'lime-threaded-mesh-upload.patch'
         $threadedShaderPatch = 'lime-threaded-shader-inputs.patch'
         $limeShaderTicketPatch = 'lime-shader-param-ticket-reuse.patch'
@@ -227,42 +241,42 @@ try {
         $limeShaderTicketInstalled = $limeCompactQuadInstalled -or (Test-DependencyPatch $lime $limeShaderTicketPatch)
         if (!$limeShaderTicketInstalled -and !(Test-DependencyPatch $lime $threadedShaderPatch)) {
             if (!(Test-DependencyPatch $lime $threadedMeshPatch)) {
-                Install-DependencyPatch $lime 'lime-threaded-quad-upload.patch' ''
+                Install-HybridAwareDependencyPatch $lime 'lime-threaded-quad-upload.patch' ''
             }
-            Install-DependencyPatch $lime $threadedMeshPatch ''
+            Install-HybridAwareDependencyPatch $lime $threadedMeshPatch ''
         }
-        if (!$limeShaderTicketInstalled) { Install-DependencyPatch $lime $threadedShaderPatch '' }
-        if (!$limeCompactQuadInstalled) { Install-DependencyPatch $lime $limeShaderTicketPatch '' }
-        if (!$limeProjectionInstalled) { Install-DependencyPatch $lime $limeCompactQuadPatch '' }
-        Install-DependencyPatch $lime $limeProjectionPatch ''
-        Install-DependencyPatch $lime 'lime-shader-binding-locations.patch' ''
+        if (!$limeShaderTicketInstalled) { Install-HybridAwareDependencyPatch $lime $threadedShaderPatch '' }
+        if (!$limeCompactQuadInstalled) { Install-HybridAwareDependencyPatch $lime $limeShaderTicketPatch '' }
+        if (!$limeProjectionInstalled) { Install-HybridAwareDependencyPatch $lime $limeCompactQuadPatch '' }
+        Install-HybridAwareDependencyPatch $lime $limeProjectionPatch ''
+        Install-HybridAwareDependencyPatch $lime 'lime-shader-binding-locations.patch' ''
         $openfl = Find-DependencyRoot 'openfl' 'src/openfl/display3D/textures/TextureBase.hx'
-        Install-DependencyPatch $openfl 'openfl-queued-texture-upload.patch' ''
+        Install-HybridAwareDependencyPatch $openfl 'openfl-queued-texture-upload.patch' ''
         $threadedQuadPatch = 'openfl-threaded-quad-upload.patch'
         $threadedTrianglePatch = 'openfl-threaded-triangle-upload.patch'
         $threadedTilePatch = 'openfl-threaded-tile-upload.patch'
         if (!(Test-DependencyPatch $openfl $threadedTrianglePatch) -and !(Test-DependencyPatch $openfl $threadedTilePatch)) {
             if (!(Test-DependencyPatch $openfl $threadedQuadPatch)) {
-                Install-DependencyPatch $openfl 'openfl-quad-upload-size.patch' ''
+                Install-HybridAwareDependencyPatch $openfl 'openfl-quad-upload-size.patch' ''
             }
-            Install-DependencyPatch $openfl $threadedQuadPatch ''
+            Install-HybridAwareDependencyPatch $openfl $threadedQuadPatch ''
         }
-        Install-DependencyPatch $openfl $threadedTrianglePatch ''
-        Install-DependencyPatch $openfl $threadedTilePatch ''
+        Install-HybridAwareDependencyPatch $openfl $threadedTrianglePatch ''
+        Install-HybridAwareDependencyPatch $openfl $threadedTilePatch ''
         $openflShaderTicketPatch = 'openfl-shader-param-ticket-reuse.patch'
         $openflCompactQuadPatch = 'openfl-compact-quad-shader-attributes.patch'
         $openflProjectionPatch = 'openfl-threaded-projection-matrix.patch'
         if (!(Test-DependencyPatch $openfl $openflProjectionPatch)) {
             if (!(Test-DependencyPatch $openfl $openflCompactQuadPatch)) {
                 if (!(Test-DependencyPatch $openfl $openflShaderTicketPatch)) {
-                    Install-DependencyPatch $openfl 'openfl-threaded-shader-inputs.patch' ''
+                    Install-HybridAwareDependencyPatch $openfl 'openfl-threaded-shader-inputs.patch' ''
                 }
-                Install-DependencyPatch $openfl $openflShaderTicketPatch ''
+                Install-HybridAwareDependencyPatch $openfl $openflShaderTicketPatch ''
             }
-            Install-DependencyPatch $openfl $openflCompactQuadPatch ''
+            Install-HybridAwareDependencyPatch $openfl $openflCompactQuadPatch ''
         }
-        Install-DependencyPatch $openfl 'openfl-threaded-uniform-matrix.patch' ''
-        Install-DependencyPatch $openfl $openflProjectionPatch ''
+        Install-HybridAwareDependencyPatch $openfl 'openfl-threaded-uniform-matrix.patch' ''
+        Install-HybridAwareDependencyPatch $openfl $openflProjectionPatch ''
         $flixel = Find-DependencyRoot 'flixel' 'flixel/FlxG.hx'
         Install-DependencyPatch $flixel 'flixel-render-cadence.patch' ''
         Install-DependencyPatch $flixel 'flixel-compact-quad-shader-attributes.patch' ''
@@ -271,18 +285,18 @@ try {
         $idleRefillPatch = 'lime-idle-name-refill.patch'
         $driverTimingPatch = 'lime-driver-command-timing.patch'
         $driverTimingInstalled = Test-DependencyPatch $lime $driverTimingPatch
-        if (!$driverTimingInstalled) { Install-DependencyPatch $lime 'lime-frame-gpu-usage.patch' '' }
+        if (!$driverTimingInstalled) { Install-HybridAwareDependencyPatch $lime 'lime-frame-gpu-usage.patch' '' }
         $idleRefillInstalled = $driverTimingInstalled -or (Test-DependencyPatch $lime $idleRefillPatch)
         $textureReserveInstalled = $idleRefillInstalled -or (Test-DependencyPatch $lime $textureReservePatch)
-        if (!$textureReserveInstalled) { Install-DependencyPatch $lime 'lime-buffer-name-reserve.patch' '' }
-        if (!$idleRefillInstalled) { Install-DependencyPatch $lime $textureReservePatch '' }
-        if (!$driverTimingInstalled) { Install-DependencyPatch $lime $idleRefillPatch '' }
-        Install-DependencyPatch $lime $driverTimingPatch ''
-        Install-DependencyPatch $openfl 'openfl-stage-frame-dispatch.patch' ''
+        if (!$textureReserveInstalled) { Install-HybridAwareDependencyPatch $lime 'lime-buffer-name-reserve.patch' '' }
+        if (!$idleRefillInstalled) { Install-HybridAwareDependencyPatch $lime $textureReservePatch '' }
+        if (!$driverTimingInstalled) { Install-HybridAwareDependencyPatch $lime $idleRefillPatch '' }
+        Install-HybridAwareDependencyPatch $lime $driverTimingPatch ''
+        Install-HybridAwareDependencyPatch $openfl 'openfl-stage-frame-dispatch.patch' ''
         if ($stableUpdatePacingInstalled) {
             Write-Output "Already applied $stableUpdatePacingPatch in $lime"
         } else {
-            Install-DependencyPatch $lime $stableUpdatePacingPatch ''
+            Install-HybridAwareDependencyPatch $lime $stableUpdatePacingPatch ''
         }
     }
 }

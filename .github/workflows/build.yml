@@ -465,18 +465,12 @@ jobs:
           echo "hxcpp will use SDK: macosx$SDK_VER"
 
       - name: Prepare render thread and Immix runtime
-        shell: pwsh
-        env:
-          RENDER_COMPONENTS: ${{ steps.platform.outputs.components }}
-          REBUILD_ARGS: ${{ steps.platform.outputs.rebuild_args }}
-        run: |
-          # 环境变量是单条字符串，PowerShell 不会自动按逗号拆成 [string[]]，
-          # 不 split 的话 ValidateSet 会把整串当成一个非法组件。
-          $components = $env:RENDER_COMPONENTS -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ }
-          ./tools/setup-novaflare-render-dependencies.ps1 -Component $components
-          $rebuildArgs = $env:REBUILD_ARGS -split '\s+' | Where-Object { $_ }
-          & haxelib run lime rebuild @rebuildArgs
-          if ($LASTEXITCODE -ne 0) { throw 'Lime native rebuild failed' }
+        uses: ./.github/actions/setup-nf-render-deps
+        with:
+          components: ${{ steps.platform.outputs.components }}
+          rebuild-args: ${{ steps.platform.outputs.rebuild_args }}
+          # 默认 false：本 worker 用 hmm.json 钉的 lime/openfl，仍需逐补丁安装。
+          hybrid-libs: false
 
       - name: Extract current version
         id: get_version
