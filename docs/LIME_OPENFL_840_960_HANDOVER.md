@@ -26,9 +26,9 @@
 
 ### 1.2 还差什么（按重要性）
 
-1. `stableUpdatePacing` 仍落到空实现，待定补法（见 5.1）。
-2. openfl 17 个独立修复已移植 13 个；Dictionary 弱键与 Keyboard keyCode 四项因本地是上一代实现暂缓（见 5.2）。
-3. 渲染线程、GL 批处理、分辨率缩放等运行期场景仍待覆盖。
+1. openfl 17 个独立修复已移植 13 个；Dictionary 弱键与 Keyboard keyCode 四项因本地是上一代实现暂缓（见 5.2）。
+2. 渲染线程、GL 批处理、分辨率缩放等运行期场景仍待覆盖。
+3. 三档稳定帧需要实机对比：`off` / `lime` / `nf` 三档在固定步长与无限 FPS 下的 TPS 波动与 CPU 占用。
 
 ---
 
@@ -156,13 +156,56 @@ F:/FNF-NovaFlare-Engine/_build/build-nf-merged.sh
 - 发布 job 的远程分支判断原写在非仓库目录（`git ls-remote` 缺 `-C source`），远程已有 `nf-haxelib` 时会误走 orphan 分支、推送被拒；两边已修。
 - `hybrid-libs-ci.yml` 无法在重搬分支上手动触发：`workflow_dispatch` 要求 workflow 文件已存在于默认分支（`main`），合并前只能用本地 `tc.py` 验证引擎侧。
 
+### 4.5 引擎侧的渲染补丁收敛
+
+杂交库分支自带 `ndll/`（`Android` / `Linux` / `Linux64` / `Mac` / `Mac64` / `MacArm64` / `Windows` / `Windows64` / `iPhone` 九个目录），原生库由库分支的 CI 构建并随库发布。所以引擎侧：
+
+- `setup-nf-render-deps` action 只跑 `tools/setup-novaflare-render-dependencies.ps1`，不再 `haxelib run lime rebuild`；`rebuild-args` 改成可选，留空就不编。
+- 脚本在 `-HybridLibs` 下对 `lime` / `openfl` **零接触**：`Find-DependencyRoot` 直接返回空串，`Test-DependencyPatch` 返回 false，`Install-DependencyPatch` / `Install-HybridAwareDependencyPatch` 直接返回。以前是靠 `Install-HybridAwareDependencyPatch` 内部短路，但前面仍会调用 `Find-DependencyRoot 'lime'`，白跑 `haxelib path`。
+- `Find-DependencyRoot` 加了健壮性：`haxelib path` 出错时会把错误文本写进输出，以前 `Split-Path -Parent "Error: ..."` 得到 `Error`，再 `Join-Path` 就报 `Cannot find drive. A drive with the name 'Error' does not exist.`。现在只接受 `[System.IO.Directory]::Exists` 为真的目录。
+- 引擎侧只保留 hxcpp（Immix 系列 / Timeline / GcBreakdown / Android16K）、iris（qualified type paths）、flixel（ImageCoordinates / FocusCadence / RenderCadence / CompactQuad / ColorMatrixCache）三侧补丁。
+
+### 4.6 macOS runner 分流（与 FE 一致）
+
+| 目标 | runner | 理由 |
+|---|---|---|
+| macOS x86_64 | `macos-15-intel` | 原生 Intel 编译，不再用 arm64 runner 交叉编 x86_64，也不与 ARM64 job 抢 M1 槽位 |
+| macOS ARM64 | `macos-15` | 显式标签，避开 `macos-latest` 的拥挤 |
+| Android / iOS | `macos-15-intel` | 交叉编到 arm64 设备与 runner 架构无关；arm64 runner 经常拿不到机器 |
+
+`build-all.yml`、`release.yml`、`MobileBuild.yml` 三处矩阵同步。
+
 ---
 
 ## 5. 剩余工作（按优先级）
 
-### 5.1 P2：`stableUpdatePacing` 语义未跟进
+### 5.1 已解决：`stableUpdatePacing` 改成三档
 
-`ExternalInterface.cpp` 仍在调用 `Application::SetStableUpdatePacing`，但合并树的 `SDLApplication` 没有 override，调用落到 `Application.h` 的空实现。NF 8.3.0 用这个函数控制等待前的自旋预留，上游 8.4.0 的截止时间调度器没有对应实现。需决定是否按上游调度语义补齐，而不是把 NF 的定时器等待整段搬回。
+窗口的 `stableUpdatePacing` 从 `Bool` 改成 `Int`，三档：
+
+| 值 | 行为 |
+|---|---|
+| `0` | 不干预，等待策略完全由主循环 profile / `busyWaitMode` 决定（默认值，行为与上游一致） |
+| `1` | 强制自旋：`allowBusyWait` 打开、`SleepsOutTheRemainder()` 返回 false，自旋量用上游的固定 `SPIN_MARGIN`（1 ms） |
+| `2` | 强制自旋，自旋量用 NF 的自适应预留 |
+
+自适应预留的规则（从 8.3.0 移植，单位改成毫秒）：
+
+- 初始值 `InitialUpdateSpinReserve(period)` = `min(period, max(0.1, min(period/4, 1.0)))`，即 0.1 ms 到 1 ms。
+- `ObserveStableUpdateWait(now)` 在每次自旋结束后比较 `now` 与 `nextUpdate`：迟到超过 `max(0.1, period/64)` 就按 `max(reserve/2, lateness)` 增大预留（上限是 period）；没迟到则累计等待时间，每满 1 秒把超出初始值的部分减半。
+- 无键盘焦点或进入后台时预留为 0（Android 不检查焦点）。
+
+接入点：
+
+- `SDLApplication::ApplyMainLoopSettings()`：非 0 档强制 `allowBusyWait = true`，仍在 `backgroundLimited` 之前，后台不覆盖。
+- `SDLApplication::SleepsOutTheRemainder()`：非 0 档返回 false。
+- Windows 等待循环：`spin` 在 2 档取 `StableUpdateSpinReserve()`，其它档保持原值；自旋结束后调 `ObserveStableUpdateWait`。
+- 非 Windows 等待循环：`remainder` 的进入阈值在 2 档取预留，其余用 `sleepGuard + 1 ms`；`remainder` 自旋结束后同样 observe。
+- `SDL_APP_DIDENTERFOREGROUND` 回到前台时 `ResetStableUpdatePacing()`。
+
+限制：Android 走 `SDL_WaitEventTimeout` 的整毫秒等待，没有 `remainder` 自旋段，2 档在那里与 1 档差别很小。
+
+引擎侧：`ClientPrefs.stableUpdatePacing` 从 `Bool` 改成 `String`（`'off'` / `'lime'` / `'nf'`），旧存档的 `Bool` 由 `loadStableUpdatePacingPreference` 迁移（`true` → `'nf'`，`false` → `'off'`）；设置项从 `BOOL` 改成 `STRING` 三选。
 
 ### 5.2 P2：openfl upstream 44 提交（暂缓，评估已完成）
 
