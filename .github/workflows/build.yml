@@ -369,6 +369,9 @@ jobs:
       - name: Configure Android
         if: inputs.name == 'Android'
         run: |
+          # hmm 把库装进项目本地仓库（.haxelib/<lib>/git），haxelib run 只认注册过的
+          # 版本，所以先把这份 checkout 注册成 dev 版本，否则报 "Could not find haxelib lime"。
+          haxelib dev lime "$GITHUB_WORKSPACE/.haxelib/lime/git"
           haxelib run lime config ANDROID_SDK $ANDROID_HOME
           haxelib run lime config ANDROID_NDK_ROOT $ANDROID_NDK_HOME
           haxelib run lime config JAVA_HOME $JAVA_HOME

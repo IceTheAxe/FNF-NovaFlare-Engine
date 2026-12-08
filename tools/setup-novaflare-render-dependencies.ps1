@@ -15,19 +15,39 @@ function Find-DependencyRoot([string]$name, [string]$marker) {
     if ($HybridLibs -and ($name -eq 'lime' -or $name -eq 'openfl')) {
         return ''
     }
+
+    $roots = New-Object System.Collections.Generic.List[string]
+
+    # haxelib path 对 dev 库给一行裸路径，对 git 库可能只给 -cp <路径>；
+    # -L / -D / --macro 这些不是路径。
     foreach ($line in (& haxelib path $name 2>$null)) {
-        if ([string]::IsNullOrWhiteSpace($line) -or $line.StartsWith('-')) { continue }
-        $candidate = $line.Trim()
-        # haxelib 出错时会把错误文本写进输出，只认真实存在的目录
-        if (-not [System.IO.Directory]::Exists($candidate)) { continue }
+        if ([string]::IsNullOrWhiteSpace($line)) { continue }
+        $candidate = $line.Trim().Trim('"')
+        if ($candidate -match '^-cp\s+(.+)$') {
+            $candidate = $matches[1].Trim().Trim('"')
+        } elseif ($candidate.StartsWith('-')) {
+            continue
+        }
+        $roots.Add($candidate)
         $parent = Split-Path -Parent $candidate
-        foreach ($root in @($candidate, $parent)) {
-            if ([string]::IsNullOrWhiteSpace($root) -or -not [System.IO.Directory]::Exists($root)) { continue }
-            if (Test-Path -LiteralPath (Join-Path $root $marker) -PathType Leaf) {
-                return (Resolve-Path -LiteralPath $root).Path
-            }
+        if (-not [string]::IsNullOrWhiteSpace($parent)) { $roots.Add($parent) }
+    }
+
+    # haxelib path 给不出路径行时，按 hmm 与 haxelib 的约定位置再找一遍
+    foreach ($base in @([System.IO.Path]::Combine($workspace, '.haxelib'), $env:HAXELIB_ROOT)) {
+        if ([string]::IsNullOrWhiteSpace($base)) { continue }
+        $roots.Add([System.IO.Path]::Combine($base, $name, 'git'))
+    }
+
+    # 用 .NET 拼路径、按文件是否存在判断：haxelib 出错时会把错误文本写进输出，
+    # Join-Path / Test-Path 会把这类文本当成盘符，报 "Cannot find drive"。
+    foreach ($root in $roots) {
+        if ([string]::IsNullOrWhiteSpace($root)) { continue }
+        if ([System.IO.File]::Exists([System.IO.Path]::Combine($root, $marker))) {
+            return [System.IO.Path]::GetFullPath($root)
         }
     }
+
     throw "Could not find the selected $name checkout. Run hmm install in the project first."
 }
 
