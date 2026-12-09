@@ -135,8 +135,6 @@ jobs:
             artifactName: linux-x86_64
             artifactPath: export/release/linux/bin/*
 
-          # Linux ARM64 暂时停用（ARM runner 的 setup-haxe 不可用，x86_64 上 rebuild 失败）。
-
           # macOS 分流与 build-all / FE 一致：x86_64 产物走 Intel runner（原生编译，
           # 也不与 ARM64 job 抢 M1 槽位）；arm64 产物用显式 macos-15。
           - name: macOS ARM64

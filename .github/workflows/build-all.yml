@@ -39,10 +39,6 @@ jobs:
             artifactName: ci-linux-x86_64
             artifactPath: export/release/linux/bin/*
 
-          # Linux ARM64 暂时停用：ARM runner 上 setup-haxe 装不了 Haxe（没有可用的
-          # linux-arm64 分发/动作支持），x86_64 上 lime rebuild 又会落到 M32 兜底。
-          # 等 runner/toolchain 方案确定后再加回来。
-
           # macOS 分流与 FE 一致：x86_64 产物走 Intel runner（原生编译更快，也不与
           # ARM64 job 抢同一批 M1 槽位）；arm64 产物用显式 macos-15，避开 macos-latest
           # 那个更拥挤的标签。

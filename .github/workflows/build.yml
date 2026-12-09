@@ -147,13 +147,6 @@ jobs:
               COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
               LAYOUTS=true
               ;;
-            "Linux ARM64")
-              COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
-              # 目标暂时停用：ARM runner 的 setup-haxe 装不了 Haxe；
-              # x86_64 runner 上 lime 的 linux 平台不认 -arm64，会落到 M32 兜底。
-              # 重新启用前先解决 runner/toolchain（见 build-all.yml）。
-              LAYOUTS=true
-              ;;
             "macOS ARM64"|"macOS x86_64")
               COMPONENTS="ImmixReclaim,RenderThreadRepair,ImageCoordinates"
               LAYOUTS=true
@@ -216,16 +209,6 @@ jobs:
           sudo apt-get install -y libvlc-dev libvlccore-dev pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev \
             libgl1-mesa-dev libglu1-mesa-dev libasound2-dev libx11-dev libxext-dev libxi-dev \
             libxrandr-dev libxinerama-dev libxcursor-dev libpulse-dev libudev-dev libxkbcommon-dev
-
-      # Linux ARM64 目标暂时停用（见 build-all.yml）。重新启用时需要：
-      # 原生 ARM runner + 下面这些依赖（lime 的 linux/arm64 rebuild 会显式用
-      # aarch64-linux-gnu-* 工具链，并走 SDL 的 rpi 配置：DRM/GBM/EGL/GLES）。
-      - name: Install Linux ARM64 native dependencies
-        if: inputs.name == 'Linux ARM64'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y g++-aarch64-linux-gnu binutils-aarch64-linux-gnu \
-            libdrm-dev libgbm-dev libegl1-mesa-dev libgles2-mesa-dev libdbus-1-dev
 
       - name: Check GameAnalytics credentials
         if: github.repository == 'NovaFlare-Engine-Concentration/FNF-NovaFlare-Engine' && github.event_name != 'pull_request_target' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
