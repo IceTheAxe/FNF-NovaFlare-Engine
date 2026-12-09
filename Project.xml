@@ -148,7 +148,7 @@
 
 	<!-- Assets -->
 	
-	<assets path="assets/fonts" embed="false"/>
+	<assets path="assets/fonts" embed="true"/>
 	<assets path="assets/mobile" library="codename_mobile" if="mobile"/>
 	<!-- Small CNE Week 6 fallback. External CodeName assets remain higher
 	     priority; these files only fill incomplete legacy asset packs. -->
@@ -409,6 +409,11 @@
     	<icon path="art/icon64-PC.png" size='64'/>
     	<icon path="art/iconOG-PC.png"/>
     </section>
+	<!-- iOS 的 AppIcon.appiconset 由 project.icons 现生成，一个 icon 都没有时 lime 会回落到
+	     自带的 Flixel 默认图标。这里不能写 size：写了会把源图原样复制成该尺寸的文件名。 -->
+	<section if="ios">
+		<icon path="art/iconOG.png"/>
+	</section>
 
 	<architecture name="arm64" exclude="armv7" if="android" />
 
