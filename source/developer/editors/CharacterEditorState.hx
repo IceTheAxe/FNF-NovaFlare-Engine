@@ -2,7 +2,6 @@ package developer.editors;
 
 import flixel.graphics.FlxGraphic;
 
-import flixel.system.debug.interaction.tools.Pointer.GraphicCursorCross;
 import flixel.util.FlxDestroyUtil;
 
 import openfl.net.FileReference;
@@ -20,6 +19,17 @@ import developer.editors.psych104.Prompt;
 import developer.editors.psych104.PsychJsonPrinter;
 
 import mobile.flixel.FlxButton as MobileButton;
+
+// flixel 5.7.0+ fix
+// flixel 自带的 Pointer.GraphicCursorCross 的 @:bitmap 被 #if FLX_DEBUG 包着，
+// 而 Project.xml 在非 debug 构建里定义了 FLX_NO_DEBUG，导致该类没有嵌入位图：
+// FlxGraphic.fromClass() 返回 null → loadGraphic(null) 后 frameWidth 为 0 →
+// setGraphicSize/updateHitbox 算出 Infinity/NaN 缩放，顶点矩阵被污染，进编辑器直接黑屏。
+// 这里无条件嵌一份同样的图，绕开 FLX_DEBUG 开关。
+@:bitmap("assets/images/debugger/cursorCross.png")
+class PointerGraphic extends openfl.display.BitmapData
+{
+}
 
 class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler.PsychUIEvent
 {
@@ -118,7 +128,7 @@ class CharacterEditorState extends MusicBeatState implements PsychUIEventHandler
 
 		addCharacter();
 
-		cameraFollowPointer = new FlxSprite().loadGraphic(FlxGraphic.fromClass(GraphicCursorCross));
+		cameraFollowPointer = new FlxSprite().loadGraphic(FlxGraphic.fromClass(PointerGraphic));
 		cameraFollowPointer.setGraphicSize(40, 40);
 		cameraFollowPointer.updateHitbox();
 		cameraFollowPointer.cameras = [camEditor];
