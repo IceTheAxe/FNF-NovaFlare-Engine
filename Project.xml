@@ -246,6 +246,33 @@
 	<config:android extension="funkin.extensions.CallbackUtil" if="android" />
 	<config:android extension="funkin.extensions.FNFLoaderExtension" if="android" />
 	<config:android extension="funkin.extensions.AudioSession" if="android" />
+	<!-- 权限 16 条 = lime 原默认基础 4 + FE Mobile 真机验证 8 + 旧 fork 独有 4（防机型爆炸）。
+	     getArrayString 是替换语义，声明任意权限会挤掉 lime 默认基础 4 条，必须一并声明；
+	     权限必须保持每行一条属性形式——<permission name=.../> 子标签会把对象转成垃圾串
+	     （AndroidPlatform 的 getArrayString 调用没传 childField="name"）。 -->
+	<config:android permission="android.permission.INTERNET" />
+	<config:android permission="android.permission.WAKE_LOCK" />
+	<config:android permission="android.permission.VIBRATE" />
+	<config:android permission="android.permission.ACCESS_NETWORK_STATE" />
+	<config:android permission="android.permission.ACCESS_FINE_LOCATION" />
+	<config:android permission="android.permission.WRITE_EXTERNAL_STORAGE" />
+	<config:android permission="android.permission.READ_EXTERNAL_STORAGE" />
+	<config:android permission="android.permission.MANAGE_EXTERNAL_STORAGE" />
+	<config:android permission="android.permission.MANAGE_MEDIA" />
+	<config:android permission="android.permission.READ_MEDIA_IMAGES" />
+	<config:android permission="android.permission.READ_MEDIA_VIDEO" />
+	<config:android permission="android.permission.READ_MEDIA_AUDIO" />
+	<config:android permission="android.permission.ACCESS_MEDIA_LOCATION" />
+	<config:android permission="android.permission.MANAGE_DOCUMENTS" />
+	<config:android permission="android.permission.WRITE_MEDIA_STORAGE" />
+	<config:android permission="android.permission.REQUEST_INSTALL_PACKAGES" />
+	<!-- Android 10（API 29）及以下必须保留 legacy 外部存储与 READ/WRITE_EXTERNAL_STORAGE，
+	     否则 scoped storage 只允许写 app 专属目录；Android 11+ 忽略 legacy 属性，
+	     权限走 MANAGE_EXTERNAL_STORAGE。appCategory/isGame 供 Game Mode 识别游戏应用。 -->
+	<config:android minimum-sdk-version="24" target-sdk-version="36" />
+	<config:android>
+		<application android:requestLegacyExternalStorage="true" android:appCategory="game" android:isGame="true" />
+	</config:android>
 
 	<!-- ModChart Specific-->
 	<haxedef name="FM_ENGINE" value="PSYCH"/>
