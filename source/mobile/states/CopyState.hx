@@ -78,8 +78,10 @@ class CopyState extends MusicBeatState
 		if (maxLoopTimes > 0)
 		{
 			shouldCopy = true;
-			// iOS 原生 alert 在部分机型点不掉，会卡住首启自动复制；失败明细仍写入日志。
-			#if !ios
+			#if ios
+			// iOS 的 window.alert 在部分机型上无法关闭，会卡住整个复制流程。
+			trace('CopyState: copying ${maxLoopTimes} missing file(s)');
+			#else
 			SUtil.showPopUp("Seems like you have some missing files that are necessary to run the game\nPress OK to begin the copy process\nyou can close it at option\n",
 				"Notice!");
 			#end
@@ -132,7 +134,9 @@ class CopyState extends MusicBeatState
 					if (!FileSystem.exists('logs'))
 						FileSystem.createDirectory('logs');
 					File.saveContent(reportPath, failedFiles.join('\n'));
-					#if !ios
+					#if ios
+					trace('CopyState: ${failedFiles.length} file(s) failed, report: $reportPath');
+					#else
 					SUtil.showPopUp('${failedFiles.length} file(s) could not be copied.\nDetails were saved to:\n$reportPath',
 						'Copy Failed');
 					#end
